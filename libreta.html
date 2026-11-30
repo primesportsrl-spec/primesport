@@ -200,6 +200,7 @@ table.rpt tfoot td{font-weight:700;background:var(--soft);border-top:2px solid v
 .pr-box b{font-size:11pt}
 .pr-note{font-size:8.5pt;color:#555;margin-top:6px}
 .pr-grp td{font-weight:700;background:#eee}
+.pr-cur-t{font-weight:700;font-size:1.05em;margin:4px 0 2px}
 .pr-sec{break-after:page}.pr-sec:last-child{break-after:auto}
 .pr-eq{display:grid;grid-template-columns:1fr auto;gap:4px 18px;max-width:560px;margin:8px 0}
 .pr-eq .num{text-align:right}
@@ -261,6 +262,7 @@ table.rpt tfoot td{font-weight:700;background:var(--soft);border-top:2px solid v
     <button class="ghost" id="btnPrint" title="Imprimir reportes">Imprimir</button>
     <button class="ghost" id="btnBonos" hidden>Bonos</button>
     <button class="ghost" id="btnPases" hidden>Pases</button>
+    <button class="ghost" id="btnCompras" hidden>Compras US$</button>
     <button class="ghost" id="btnUsers" hidden>Usuarios</button>
     <button class="ghost" id="btnLogout">Salir</button>
   </div>
@@ -289,6 +291,7 @@ table.rpt tfoot td{font-weight:700;background:var(--soft);border-top:2px solid v
             <option value="pos">Con saldo a favor</option>
             <option value="neg">Que deben</option>
             <option value="over">Pasados del límite</option>
+            <option value="inact">Inactivos</option>
           </select>
         </div>
       </div>
@@ -463,6 +466,7 @@ function status(c, bal){
 
 function render(){
   renderEra();
+  $("btnCompras").hidden = !state.canWrite || !state.clientsAll.some(c=>(c.moneda||"DOP")==="USD");
   document.querySelectorAll("[data-view]").forEach(x=>x.setAttribute("aria-pressed", x.dataset.view===state.view));
   $("clientesView").style.display = state.view==="clientes" ? "contents" : "none";
   $("reportView").hidden = state.view!=="reporte";
@@ -484,7 +488,8 @@ function render(){
   const q = $("q").value.trim().toLowerCase(), f=$("filter").value;
   const list = state.clients
     .filter(c => !q || [c.nombre,c.telefono,c.codigo].some(x => (x||"").toLowerCase().includes(q)))
-    .filter(c => { const v=b[c.id]; return f==="all" || (f==="nz"&&Math.abs(v)>0.004) || (f==="pos"&&v>0.004) || (f==="neg"&&v<-0.004) || (f==="over"&&c.limite>0&&-v>c.limite); })
+    .filter(c => f==="inact" ? c.activo===false : c.activo!==false)
+    .filter(c => { const v=b[c.id]; return f==="all" || f==="inact" || (f==="nz"&&Math.abs(v)>0.004) || (f==="pos"&&v>0.004) || (f==="neg"&&v<-0.004) || (f==="over"&&c.limite>0&&-v>c.limite); })
     .sort((a,z)=>a.nombre.localeCompare(z.nombre,"es"));
   const ul=$("clientList");
   if (!state.ready) ul.innerHTML = `<li class="empty">Cargando clientes…</li>`;
@@ -570,7 +575,7 @@ function renderDetail(b,t){
         <div class="row">
           ${downloads&&moves.length?`<button id="csv">Exportar estado de cuenta (CSV)</button>`:""}
           <button id="prCliBtn">Imprimir estado</button>
-          ${w?`<button id="editC">Editar cliente</button>`:""}
+          ${w?`<button id="editC">Editar cliente</button><button id="actC">${c.activo===false?"Reactivar cliente":"Inactivar cliente"}</button>`:""}
         </div>
       </div>
       ${moves.length?`<div class="tablewrap"><table>
@@ -856,6 +861,7 @@ function cgCalc(){
   }
   let deben=0, debemos=0; for(const k in b){ if(b[k]<-0.004) deben+=-b[k]; else if(b[k]>0.004) debemos+=b[k]; }
   const otros=(cfg.otros||[]).filter(x=>Number(x.m)), ef=Number(cfg.efectivo)||0;
+  if(state.moneda==="DOP"){ const rd=comprasOk().filter(x=>x.fecha>=cfg.desde&&(!cfg.hasta||x.fecha<=cfg.hasta)).reduce((a,x)=>a+x.usd*x.tasa,0); if(rd>0.004) otros.push({n:"Dólares comprados con pesos (costo)",m:Math.round(rd*100)/100,nota:"automático"}); }
   const total=ef+otros.reduce((a,x)=>a+Number(x.m),0)+deben-debemos;
   return {cfg,neto,deben,debemos,ef,otros,total,dif:Math.round((neto-total)*100)/100};
 }
@@ -902,10 +908,64 @@ function openCuadreGen(){
   };
 }
 
+/* ---------- compras de dólares con pesos ---------- */
+const comprasOk=()=>(state.compras||[]).filter(x=>!x.anul&&x.usd>0&&x.tasa>0);
+const fmtM=(n,k)=>{ const f=state.moneda; state.moneda=k; try{ return fmt(n); } finally{ state.moneda=f; } };
+function comprasMes(mes){
+  const L=comprasOk(), M=L.filter(x=>x.fecha.slice(0,7)===mes);
+  if(M.length){ const usd=M.reduce((a,x)=>a+x.usd,0), rd=M.reduce((a,x)=>a+x.usd*x.tasa,0); return {usd,rd,tasa:rd/usd,fuente:"mes"}; }
+  const prev=L.filter(x=>x.fecha.slice(0,7)<mes).sort((a,z)=>z.fecha.localeCompare(a.fecha));
+  return prev.length?{usd:0,rd:0,tasa:prev[0].tasa,fuente:"ultima"}:{usd:0,rd:0,tasa:0,fuente:null};
+}
+async function guardarCompras(){ await db.doc("ajustes/compras").set({items:state.compras}); }
+function openCompras(){
+  const root=$("modalRoot"), close=()=>{ root.innerHTML=""; root.onclick=null; root.onsubmit=null; };
+  const draw=msg=>{
+    const L=comprasOk(), tu=L.reduce((a,x)=>a+x.usd,0), tr=L.reduce((a,x)=>a+x.usd*x.tasa,0);
+    const all=[...(state.compras||[])].sort((a,z)=>z.fecha.localeCompare(a.fecha)).slice(0,40);
+    const tasa0=L.length?[...L].sort((a,z)=>z.fecha.localeCompare(a.fecha))[0].tasa:"";
+    root.innerHTML=`<div class="modal" id="kbg"><div class="card" style="width:min(560px,100%);max-height:92vh;overflow:auto">
+      <h3>Compras de dólares con pesos</h3>
+      <p class="note" style="margin:0">Cada vez que compras dólares con el dinero de los clientes en pesos (para pagar a los clientes en dólares), anota cuántos dólares, a qué tasa. El costo en pesos baja del cuadre general en pesos, y el cierre mensual en dólares usa la tasa promedio real de tus compras.</p>
+      <div class="pr-box"><div class="card" style="padding:10px"><span class="note">Total comprado</span><b class="num">${fmtM(tu,"USD")}</b><span class="note">Costo en pesos ${fmtM(tr,"DOP")}${tu>0?" · tasa promedio "+(tr/tu).toFixed(2):""}</span></div></div>
+      <form id="kForm" class="grid2" novalidate>
+        <div class="field"><label class="label" for="kF">Fecha</label><input id="kF" type="date" value="${todayStr()}"></div>
+        <div class="field"><label class="label" for="kU">Dólares comprados (US$)</label><input id="kU" class="num" type="number" min="0" step="0.01"></div>
+        <div class="field"><label class="label" for="kT">Tasa (pesos por dólar)</label><input id="kT" class="num" type="number" min="0" step="0.0001" value="${tasa0}"></div>
+        <div class="field"><label class="label" for="kR">Pesos que salieron (calculado)</label><input id="kR" class="num" type="number" step="0.01" aria-describedby="kHelp"></div>
+        <p class="note" id="kHelp" style="grid-column:1/-1;margin:0">Escribe dólares y tasa, o dólares y pesos: el otro se calcula solo.</p>
+        <div class="field" style="grid-column:1/-1"><label class="label" for="kN">Nota (opcional)</label><input id="kN" maxlength="100"></div>
+        <div class="row" style="grid-column:1/-1;justify-content:flex-end"><button class="primary" type="submit">Agregar compra</button></div>
+      </form>
+      <p class="note" id="kMsg" role="status" style="margin:0">${esc(msg||"")}</p>
+      ${all.length?`<div style="overflow-x:auto"><table><thead><tr><th>Fecha</th><th class="r">US$</th><th class="r">Tasa</th><th class="r">Pesos</th><th></th></tr></thead><tbody>${all.map(x=>`<tr ${x.anul?'style="opacity:.55"':""}><td>${fd(x.fecha)}${x.nota?` <span class="note">${esc(x.nota)}</span>`:""}</td><td class="r num">${fmtM(x.usd,"USD")}</td><td class="r num">${Number(x.tasa).toFixed(2)}</td><td class="r num">${fmtM(x.usd*x.tasa,"DOP")}</td><td><button type="button" data-kn="${esc(x.id)}">${x.anul?"Restaurar":"Anular"}</button></td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Todavía no hay compras.</p>`}
+      <div class="row" style="justify-content:flex-end"><button type="button" id="kClose">Cerrar</button></div></div></div>`;
+  };
+  const run=async(fn,ok)=>{ const bak=JSON.stringify(state.compras); try{ fn(); await guardarCompras(); draw(ok); }catch(x){ state.compras=JSON.parse(bak); fail(x); draw(); } };
+  draw();
+  root.oninput=e=>{
+    const U=Number($("kU")?.value), T=Number($("kT")?.value), R=Number($("kR")?.value);
+    if(e.target.id==="kU"||e.target.id==="kT"){ if(U>0&&T>0) $("kR").value=Math.round(U*T*100)/100; }
+    else if(e.target.id==="kR"){ if(U>0&&R>0) $("kT").value=Math.round(R/U*10000)/10000; }
+  };
+  root.onclick=e=>{ const t=e.target;
+    if(t.id==="kbg"||t.id==="kClose"){ close(); render(); return; }
+    if(t.dataset.kn) run(()=>{ const x=state.compras.find(i=>i.id===t.dataset.kn); if(x) x.anul=!x.anul; },"Listo");
+  };
+  root.onsubmit=e=>{ e.preventDefault();
+    const fecha=$("kF").value, usd=Number($("kU").value), rd=Number($("kR").value), nota=$("kN").value.trim();
+    if(!fecha) return draw("Falta la fecha.");
+    if(!(usd>0)) return draw("Escribe los dólares comprados.");
+    const tasa=Number($("kT").value)>0?Number($("kT").value):(rd>0?rd/usd:0);
+    if(!(tasa>0)) return draw("Escribe la tasa o los pesos que salieron.");
+    run(()=>{ state.compras.push({id:"k"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),fecha,usd,tasa,nota,anul:false}); },"Compra anotada");
+  };
+}
+
 /* ---------- pases a otro corredor ---------- */
 const PASES0=()=>({corr:[{id:"c1",nombre:"Corredor",pct:0}],items:[],pagos:[]});
 function pasesNorm(v){ const b=PASES0(); if(!v||typeof v!=="object") return b; return {corr:(Array.isArray(v.corr)&&v.corr.length?v.corr:b.corr), items:Array.isArray(v.items)?v.items:[], pagos:Array.isArray(v.pagos)?v.pagos:[]}; }
-state.pases=PASES0(); state.apertura={};
+state.pases=PASES0(); state.apertura={}; state.compras=[];
 const pcorr=()=>state.pases.corr[0];
 const pasesIds=()=>new Set(state.clientsAll.filter(c=>(c.moneda||"DOP")===state.moneda).map(c=>c.id));
 function pasesSemanas(){
@@ -1037,6 +1097,7 @@ function openClientModal(c){
       <div class="field"><label class="label" for="cCod">Código / usuario</label><input id="cCod" maxlength="30" value="${esc(c?.codigo||"")}"></div>
     </div>
     <div class="field"><label class="label" for="cMon">Moneda del cliente</label><select id="cMon"><option value="DOP" ${(c?.moneda||state.moneda)==="DOP"?"selected":""}>Pesos (RD$)</option><option value="USD" ${(c?.moneda||state.moneda)==="USD"?"selected":""}>Dólares (US$)</option></select></div>
+    <label class="row note" style="margin:0"><input id="cAct" type="checkbox" style="width:auto" ${c&&c.activo===false?"":"checked"}> Cliente activo (si lo desmarcas, no sale en la lista de la pantalla)</label>
     <div class="field"><label class="label" for="cLim">Límite de crédito ${SYM[state.moneda]} (0 = sin límite)</label><input id="cLim" class="num" type="number" min="0" step="0.01" value="${c?.limite||0}"></div>
     <fieldset class="field" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;gap:8px;margin:0">
       <legend class="label" style="padding:0 4px">${corteF()&&state.era==="nuevo"?"Saldo inicial · arrastre al corte del "+esc(fechaLarga(corteF())):"Saldo inicial (lo que arrastraba antes)"}</legend>
@@ -1093,7 +1154,7 @@ function openClientModal(c){
   root.onsubmit = async e=>{
     e.preventDefault();
     const body={ nombre:$("cNombre").value.trim(), telefono:$("cTel").value.trim(), codigo:$("cCod").value.trim(),
-      limite:Math.max(0,Number($("cLim").value)||0), nota:$("cNota").value.trim(), moneda:$("cMon").value==="USD"?"USD":"DOP" };
+      limite:Math.max(0,Number($("cLim").value)||0), nota:$("cNota").value.trim(), moneda:$("cMon").value==="USD"?"USD":"DOP", activo:$("cAct").checked };
     { const m=$("cBMode").value, d=$("cBDep").value, pr=$("cBPer").value;
       body.bonos = (m==="general" && d==="" && pr==="") ? null : { modo:m, pctDep: d===""?null:Number(d), pctPer: pr===""?null:Number(pr) }; }
     if(!body.nombre) return;
@@ -1126,6 +1187,13 @@ document.addEventListener("click", async e=>{
   if (t.id==="btnPrint"){ openPrint(); return; }
   if (t.id==="prCliBtn"){ openPrint("estado", state.selected); return; }
   if (t.id==="prRepBtn"){ openPrint("resumen"); return; }
+  if (t.id==="actC"){
+    const c=state.clients.find(x=>x.id===state.selected); if(!c) return;
+    t.disabled=true;
+    try{ await db.collection("clientes").doc(c.id).update({activo:c.activo===false}); toast(c.activo===false?"Cliente reactivado":"Cliente inactivado: ya no sale en la lista"); if(c.activo!==false) state.selected=null; render(); }
+    catch(x){ fail(x); t.disabled=false; }
+    return;
+  }
   if (t.id==="editC"){ openClientModal(state.clients.find(c=>c.id===state.selected)); return; }
   if (t.dataset.era){ if(t.dataset.era!==state.era) setEra(t.dataset.era); return; }
   if (t.dataset.mon && t.closest("#monTabs")){ setMoneda(t.dataset.mon); return; }
@@ -1145,6 +1213,7 @@ document.addEventListener("click", async e=>{
   if (t.id==="useSug"){ $("mvMonto").value=t.dataset.v; return; }
   if (t.id==="btnBonos"){ openBonos(); return; }
   if (t.id==="btnPases"){ openPases(); return; }
+  if (t.id==="btnCompras"){ openCompras(); return; }
   if (t.id==="cgEdit"||t.id==="cgNew"){ openCuadreGen(); return; }
   if (t.dataset.del){ state.confirmDel=t.dataset.del; render(); return; }
   if (t.hasAttribute("data-delno")){ state.confirmDel=null; render(); return; }
@@ -1291,11 +1360,11 @@ async function loadAll(){
   loading=true;
   try{
     const [cl, mv, aj] = await Promise.all([
-      fetchAll(T.clientes,"id,nombre,telefono,codigo,limite,nota,bonos,moneda,creado","nombre"),
+      fetchAll(T.clientes,"id,nombre,telefono,codigo,limite,nota,bonos,moneda,activo,creado","nombre"),
       fetchAll(T.movimientos,"id,cliente_id,tipo,monto,fecha,nota,anulado,anulado_en,creado","fecha"),
-      q(sb.from("libreta_ajustes").select("clave,valor").in("clave",["cuadre","bonos","corte","reparto","pases","apertura"]))
+      q(sb.from("libreta_ajustes").select("clave,valor").in("clave",["cuadre","bonos","corte","reparto","pases","apertura","compras"]))
     ]);
-    state.clientsAll = cl.map(c=>({...c, moneda:c.moneda||"DOP", telefono:c.telefono||"", codigo:c.codigo||"", nota:c.nota||"", limite:Number(c.limite)||0}));
+    state.clientsAll = cl.map(c=>({...c, activo:c.activo!==false, moneda:c.moneda||"DOP", telefono:c.telefono||"", codigo:c.codigo||"", nota:c.nota||"", limite:Number(c.limite)||0}));
     const all = mv.map(m=>({ id:m.tipo==="inicial"&&!m.anulado ? "ini_"+m.cliente_id : m.id, _id:m.id, clienteId:m.cliente_id, tipo:m.tipo, monto:Number(m.monto), fecha:m.fecha, nota:m.nota||"", anulado:m.anulado, anulado_en:m.anulado_en, creado:Date.parse(m.creado)||0 }));
     state.allMoves = all.filter(m=>!m.anulado);
     state.allAnul = all.filter(m=>m.anulado);
@@ -1308,6 +1377,7 @@ async function loadAll(){
     state.reparto = aj.find(a=>a.clave==="reparto")?.valor || {};
     state.pases = pasesNorm(aj.find(a=>a.clave==="pases")?.valor);
     state.apertura = aj.find(a=>a.clave==="apertura")?.valor || {};
+    state.compras = (aj.find(a=>a.clave==="compras")?.valor||{}).items || [];
     if (state.selected && !state.clients.some(c=>c.id===state.selected)) state.selected=null;
     state.ready=true; render();
   }catch(e){ toast("No se pudieron cargar los datos. Pulsa Actualizar."); }
@@ -1343,6 +1413,7 @@ async function enter(){
   $("btnUsers").hidden = rol!=="admin";
   $("btnBonos").hidden = !state.canWrite;
   $("btnPases").hidden = !state.canWrite;
+  $("btnCompras").hidden = !state.canWrite || !state.clientsAll.some(c=>(c.moneda||"DOP")==="USD");
   $("who").textContent = session.user.email + " · " + ({admin:"Administrador",editor:"Editor",lectura:"Solo lectura"}[rol]);
   const bn=$("banner"); bn.hidden = state.canWrite; bn.textContent = "Modo solo lectura: puedes consultar saldos pero no registrar movimientos.";
   render(); loadAll();
@@ -1450,7 +1521,7 @@ const PR_TIPOS=[
   {id:"pases", t:"Pases a otro corredor", d:"Pases por semana con el balance, la comisión que te toca y lo que debes al corredor."},
   {id:"corte", t:"Diferencia al corte", d:"Lo que da la libreta al corte contra el saldo confirmado, por cliente."},
 ];
-const pr={tipo:"estado", cli:"", d:"", h:"", fil:"all", ord:"nombre", tp:"", sin:true, no0:false, arr:true, ver:false, grp:"lista", mes:"", prov:null, socios:null};
+const pr={tipo:"estado", cli:"", d:"", h:"", fil:"all", ord:"nombre", tp:"", sin:true, no0:false, arr:true, ver:false, ambas:true, grp:"lista", mes:"", prov:null, socios:null};
 const fd = s => { if(!s) return ""; const [y,m,d]=s.split("-"); return d+"/"+m+"/"+y; };
 const sitTxt = (c,v) => v>0.004?"Se le debe al cliente":v<-0.004?(c.limite>0&&-v>c.limite?"Debe · pasó el límite":"El cliente debe"):"Al día";
 function prEraRange(){
@@ -1614,6 +1685,7 @@ function prCierre(){
   const asignado=filas.reduce((a,x)=>a+x.v,0);
   const sin=Math.max(0,100-tp);
   const sub=mesNombre(mes);
+  const CM=state.moneda==="USD"?comprasMes(mes):null;
   return {html:`<section class="pr-sec">${prHead("Cierre mensual y reparto", sub)}
     <div class="pr-box">${prBox("Juego del mes",fmtC(B.juego),cls(B.juego))}${prBox("Bonos del mes",fmtC(B.bonos))}${prBox("Balance neto",fmtC(B.neto),cls(B.neto))}</div>
     <table style="max-width:520px"><tbody>
@@ -1624,6 +1696,13 @@ function prCierre(){
       <tr><td>Proveedor del sistema (${provPct}%)</td><td class="r num">${fmtC(prov)}</td></tr>
       <tr><td><b>Queda para repartir</b></td><td class="r num"><b>${fmtC(resto)}</b></td></tr>
     </tbody></table>
+    ${CM&&CM.tasa>0?`<h2 class="pr-h2">Equivalente en pesos</h2>
+    <table style="max-width:520px"><tbody>
+      ${CM.fuente==="mes"?`<tr><td>Dólares comprados con pesos en el mes</td><td class="r num">${fmtM(CM.usd,"USD")}</td></tr><tr><td>Costo en pesos de esas compras</td><td class="r num">${fmtM(CM.rd,"DOP")}</td></tr>`:""}
+      <tr><td>${CM.fuente==="mes"?"Tasa promedio de las compras del mes":"Tasa de la última compra (no hubo compras este mes)"}</td><td class="r num">${CM.tasa.toFixed(2)}</td></tr>
+      <tr><td>Balance neto después de pases, en pesos</td><td class="r num">${fmtM(netoAj*CM.tasa,"DOP")}</td></tr>
+      <tr><td><b>Queda para repartir, en pesos</b></td><td class="r num"><b>${fmtM(resto*CM.tasa,"DOP")}</b></td></tr>
+    </tbody></table>`:""}
     ${filas.length?`<h2 class="pr-h2">Reparto entre socios</h2>
     <table style="max-width:520px"><thead><tr><th>Socio</th><th class="r">%</th><th class="r">Monto</th></tr></thead>
     <tbody>${filas.map(x=>`<tr><td>${esc(x.n)}</td><td class="r num">${x.p}%</td><td class="r num">${fmtC(x.v)}</td></tr>`).join("")}
@@ -1674,10 +1753,23 @@ function prBuild(){
   if (pr.tipo==="corte") return prCorte();
   return null;
 }
+const AMB_TIPOS=["resumen","saldos","cuadre","movs","bonos","cierre","pases"];
+const hasUSD=()=>state.clientsAll.some(c=>(c.moneda||"DOP")==="USD");
+function buildAll(){
+  const m0=state.moneda, partes=[];
+  const ks=(pr.ambas&&AMB_TIPOS.includes(pr.tipo)&&hasUSD())?["DOP","USD"]:[state.moneda];
+  const run=()=>{ const sv=state.moves; if(!pr.arr && pr.tipo!=="corte") state.moves=sv.filter(m=>m.tipo!=="inicial"); try{ return prBuild(); } finally{ state.moves=sv; } };
+  try{
+    for(const k of ks){
+      if(state.moneda!==k){ state.moneda=k; applyEra(); }
+      const r=run();
+      if(r) partes.push(ks.length>1?`<div class="pr-cur"><div class="pr-cur-t">${k==="USD"?"Dólares (US$)":"Pesos (RD$)"}</div>${r.html}</div>`:r.html);
+    }
+  } finally { if(state.moneda!==m0){ state.moneda=m0; applyEra(); } }
+  return partes.length?{html:partes.join('<div style="height:16px"></div>')}:null;
+}
 function doPrint(){
-  let r; const sv=state.moves;
-  if (!pr.arr && pr.tipo!=="corte") state.moves=sv.filter(m=>m.tipo!=="inicial");
-  try{ r=prBuild(); } finally { state.moves=sv; }
+  const r=buildAll();
   if (!r){ toast("No hay datos para imprimir con esa selección"); return; }
   const wide=(PR_TIPOS.find(x=>x.id===pr.tipo)||{}).wide;
   $("printArea").innerHTML=`<div class="pr">${r.html}</div>`;
@@ -1712,6 +1804,7 @@ function prOptsHtml(){
   }
   if (t==="corte") opts.push(`<p class="note" style="margin:0">${corteF()?"Compara lo anotado hasta el corte del "+esc(fechaLarga(corteF()))+" con el saldo confirmado.":"Esta libreta no tiene un corte configurado."}</p>`);
   if (["estado","saldos","resumen"].includes(t) && !(t==="estado"&&pr.cli)) opts.push(`<label class="row note"><input id="prNo0" type="checkbox" style="width:auto" ${pr.no0?"checked":""}> Ocultar los clientes que están en 0</label>`);
+  if (hasUSD()&&AMB_TIPOS.includes(t)) opts.push(`<label class="row note"><input id="prAmb" type="checkbox" style="width:auto" ${pr.ambas?"checked":""}> Pesos y dólares en la misma hoja</label>`);
   if (t==="cuadre") opts.push(`<label class="row note"><input id="prVer" type="checkbox" style="width:auto" ${pr.ver?"checked":""}> Incluir la verificación (reporte del sistema y efectivo)</label>`);
   if (t!=="corte"&&t!=="cierre"&&t!=="pases") opts.push(`<label class="row note"><input id="prArr" type="checkbox" style="width:auto" ${pr.arr?"checked":""}> Incluir arrastre de balance (saldo inicial). Desmarcado: solo los movimientos del período</label>`);
   const era=prEraTxt(); if (era) opts.push(`<p class="note" style="margin:0">Se imprime lo que estás viendo: <b>${esc(era)}</b>. Cambia de pestaña arriba para imprimir el otro período.</p>`);
@@ -1766,6 +1859,7 @@ function openPrint(tipo, cli){
     else if (id==="prArr") pr.arr=el.checked;
     else if (id==="prGrp") pr.grp=el.value;
     else if (id==="prVer") pr.ver=el.checked;
+    else if (id==="prAmb") pr.ambas=el.checked;
     else if (id==="prM"){ pr.mes=el.value||pr.mes; pr.socios=repSocios(pr.mes); draw(); return; }
     else if (id==="prProv") pr.prov=el.value;
     else if (/^prS[np]\d$/.test(id)){ const o=pr.socios[Number(id.slice(4))]; if(id[3]==="n") o.n=el.value; else o.p=el.value===""?"":Math.max(0,Number(el.value)||0); }
