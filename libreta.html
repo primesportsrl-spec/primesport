@@ -1755,17 +1755,35 @@ function prBuild(){
 }
 const AMB_TIPOS=["resumen","saldos","cuadre","movs","bonos","cierre","pases"];
 const hasUSD=()=>state.clientsAll.some(c=>(c.moneda||"DOP")==="USD");
+function cierreNeto(mes){ const B=mesBalance(mes), PS=pasesMes(mes); return B.neto+PS.res+PS.com; }
+function netoGeneralHtml(mes,nets){
+  const T=comprasMes(mes).tasa, nd=nets.DOP, nu=nets.USD, f=fmtM;
+  if(!(T>0)) return `<section class="pr-sec"><h2 class="pr-h2">Neto general</h2><p class="pr-note">Para sumar pesos y dólares anota las compras de dólares (botón Compras US$) y se usará su tasa.</p></section>`;
+  const tot=nd+nu*T, perdida=tot<=0.004;
+  const rows=perdida
+    ? `<tr><td>Pesos</td><td class="r num">${f(nd,"DOP")}</td></tr>
+       <tr><td>Dólares (${f(nu,"USD")} a tasa ${T.toFixed(2)})</td><td class="r num">${f(nu*T,"DOP")}</td></tr>
+       <tr><td><b>Neto en pesos</b></td><td class="r num"><b>${f(tot,"DOP")}</b></td></tr>
+       <tr><td>Neto en dólares</td><td class="r num">${f(tot/T,"USD")}</td></tr>`
+    : `<tr><td>Balance en pesos</td><td class="r num">${f(nd,"DOP")}</td></tr>
+       <tr><td>Balance en dólares</td><td class="r num">${f(nu,"USD")}</td></tr>
+       <tr><td>Equivalente total en pesos (tasa ${T.toFixed(2)})</td><td class="r num">${f(tot,"DOP")}</td></tr>`;
+  return `<section class="pr-sec"><h2 class="pr-h2">Neto general: ${perdida?"pérdida":"beneficio"}</h2>
+    <table style="max-width:520px"><tbody>${rows}</tbody></table></section>`;
+}
 function buildAll(){
-  const m0=state.moneda, partes=[];
+  const m0=state.moneda, partes=[], nets={};
   const ks=(pr.ambas&&AMB_TIPOS.includes(pr.tipo)&&hasUSD())?["DOP","USD"]:[state.moneda];
   const run=()=>{ const sv=state.moves; if(!pr.arr && pr.tipo!=="corte") state.moves=sv.filter(m=>m.tipo!=="inicial"); try{ return prBuild(); } finally{ state.moves=sv; } };
   try{
     for(const k of ks){
       if(state.moneda!==k){ state.moneda=k; applyEra(); }
       const r=run();
+      if(pr.tipo==="cierre") nets[k]=cierreNeto(pr.mes||todayStr().slice(0,7));
       if(r) partes.push(ks.length>1?`<div class="pr-cur"><div class="pr-cur-t">${k==="USD"?"Dólares (US$)":"Pesos (RD$)"}</div>${r.html}</div>`:r.html);
     }
   } finally { if(state.moneda!==m0){ state.moneda=m0; applyEra(); } }
+  if(pr.tipo==="cierre"&&ks.length>1&&partes.length) partes.push(`<div class="pr-cur">${netoGeneralHtml(pr.mes||todayStr().slice(0,7),nets)}</div>`);
   return partes.length?{html:partes.join('<div style="height:16px"></div>')}:null;
 }
 function doPrint(){
