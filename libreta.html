@@ -1678,7 +1678,9 @@ function mesBalance(mes){
 function prCierre(){
   const mes=pr.mes||todayStr().slice(0,7);
   const B=mesBalance(mes);
-  const PS=pasesMes(mes), hayPS=PS.n>0||PS.com>0.004, netoAj=B.neto+PS.res+PS.com;
+  const PS=pasesMes(mes), hayPS=PS.n>0||PS.com>0.004, netoPS=B.neto+PS.res+PS.com;
+  const CD=state.moneda==="DOP"?comprasMes(mes):null, costoUS=CD&&CD.fuente==="mes"?CD.rd:0;
+  const netoAj=netoPS-costoUS;
   const provPct=pr.prov!=null&&pr.prov!==""?Number(pr.prov):repProv();
   const prov=netoAj>0.004?Math.round(netoAj*provPct)/100:0;
   const resto=netoAj-prov;
@@ -1696,7 +1698,9 @@ function prCierre(){
       <tr><td>Balance neto del mes</td><td class="r num">${fmtC(B.neto)}</td></tr>
       ${hayPS?`<tr><td>Pases a otro corredor (resultado)</td><td class="r num ${cls(PS.res)}">${fmtC(PS.res)}</td></tr>
       <tr><td>Comisión por pases</td><td class="r num">${fmtC(PS.com)}</td></tr>
-      <tr><td>Balance neto después de pases</td><td class="r num"><b>${fmtC(netoAj)}</b></td></tr>`:""}
+      <tr><td>Balance neto después de pases</td><td class="r num"><b>${fmtC(netoPS)}</b></td></tr>`:""}
+      ${costoUS>0.004?`<tr><td>Costo de los dólares comprados (${fmtM(CD.usd,"USD")} a tasa ${CD.tasa.toFixed(2)})</td><td class="r num">${fmtC(-costoUS)}</td></tr>
+      <tr><td>Balance en pesos después de dólares</td><td class="r num"><b>${fmtC(netoAj)}</b></td></tr>`:""}
       <tr><td>Proveedor del sistema (${provPct}%)</td><td class="r num">${fmtC(prov)}</td></tr>
       <tr><td><b>Queda para repartir</b></td><td class="r num"><b>${fmtC(resto)}</b></td></tr>
     </tbody></table>
