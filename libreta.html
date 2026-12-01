@@ -627,7 +627,7 @@ function renderReport(){
   const {list,T,months}=periodData();
   const sorters={fin:(a,z)=>z.fin-a.fin, banca:(a,z)=>z.banca-a.banca, nombre:(a,z)=>a.c.nombre.localeCompare(z.c.nombre,"es"), mov:(a,z)=>(z.deposito+z.retiro+z.credito+z.debito)-(a.deposito+a.retiro+a.credito+a.debito)};
   const rows=[...list].sort(sorters[state.sortR]);
-  const cu=state.cuadre||{};
+  const cu=cuGet();
   const has = n => n!=="" && n!=null && !isNaN(Number(n));
   // reported profit check
   const rep = has(cu.reportada) ? Number(cu.reportada) : null;
@@ -740,8 +740,12 @@ function renderReport(){
   if (focusId && $(focusId)) $(focusId).focus();
 }
 let cuTimer;
+/* verificación por moneda: {DOP:{...},USD:{...}}; el formato viejo (plano) cuenta como pesos */
+function cuGet(m){ m=m||state.moneda||"DOP"; const c=state.cuadre||{}; if(c.DOP||c.USD) return c[m]||{}; return m==="DOP"?c:{}; }
 function saveCuadre(){
-  state.cuadre={ reportada:$("cuRep").value, efIni:$("cuEi").value, efFin:$("cuEf").value };
+  const c0=state.cuadre||{}, base=(c0.DOP||c0.USD)?{...c0}:{DOP:{...c0}};
+  base[state.moneda||"DOP"]={ reportada:$("cuRep").value, efIni:$("cuEi").value, efFin:$("cuEf").value };
+  state.cuadre=base;
   clearTimeout(cuTimer);
   cuTimer=setTimeout(async()=>{ if(!db||!state.canWrite) return; try{ await db.doc("ajustes/cuadre").set({...state.cuadre}); }catch(e){} }, 800);
   renderReport();
@@ -1588,7 +1592,7 @@ function prResumen(d,h){
 }
 function prCuadre(d,h){
   const {T,months}=periodData(d,h); const mk=Object.keys(months).sort();
-  const cu=state.cuadre||{}, has=n=>n!==""&&n!=null&&!isNaN(Number(n));
+  const cu=cuGet(), has=n=>n!==""&&n!=null&&!isNaN(Number(n));
   const ei=has(cu.efIni)?Number(cu.efIni):null, ef=has(cu.efFin)?Number(cu.efFin):null, rep=has(cu.reportada)?Number(cu.reportada):null;
   const esp = ei!=null ? ei+T.deposito-T.retiro : null;
   const ver=[]; 
