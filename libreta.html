@@ -1682,7 +1682,7 @@ function prCierre(){
   const CD=state.moneda==="DOP"?comprasMes(mes):null, costoUS=CD&&CD.fuente==="mes"?CD.rd:0;
   const netoAj=netoPS-costoUS;
   const provPct=pr.prov!=null&&pr.prov!==""?Number(pr.prov):repProv();
-  const prov=netoAj>0.004?Math.round(netoAj*provPct)/100:0;
+  const prov=B.juego>0.004?Math.round(B.juego*provPct)/100:0; /* el proveedor cobra sobre el resultado del juego */
   const resto=netoAj-prov;
   const soc=(pr.socios||repSocios(mes)).filter(x=>(x.n||"").trim()&&Number(x.p)>0);
   const tp=soc.reduce((a,x)=>a+Number(x.p),0);
