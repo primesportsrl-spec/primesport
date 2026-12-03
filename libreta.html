@@ -976,17 +976,24 @@ function pasesSemanas(){
   const ids=pasesIds(), pct=Number(pcorr().pct)||0, W={};
   for(const it of state.pases.items){ if(it.anul||!ids.has(it.cli)||!it.fecha) continue;
     const w=mondayOf(it.fecha), o=W[w]||(W[w]={w,gan:0,per:0,n:0}); if(it.res==="gano") o.gan+=it.monto; else o.per+=it.monto; o.n++; }
-  return Object.values(W).sort((a,z)=>z.w.localeCompare(a.w)).map(o=>{ const bal=o.per-o.gan; return {...o, bal, fin:addDays(o.w,6), com:bal<-0.004?Math.round(-bal*pct)/100:0}; });
+  return Object.values(W).sort((a,z)=>z.w.localeCompare(a.w)).map(o=>{ const bal=o.per-o.gan; return {...o, bal, fin:addDays(o.w,6), com:0}; });
+}
+/* la comisión se calcula sobre el balance de cada MES (por fecha de la jugada) */
+function pasesMeses(){
+  const ids=pasesIds(), pct=Number(pcorr().pct)||0, M={};
+  for(const it of state.pases.items){ if(it.anul||!ids.has(it.cli)||!it.fecha) continue;
+    const k=it.fecha.slice(0,7), o=M[k]||(M[k]={mes:k,gan:0,per:0,n:0}); if(it.res==="gano") o.gan+=it.monto; else o.per+=it.monto; o.n++; }
+  return Object.values(M).sort((a,z)=>z.mes.localeCompare(a.mes)).map(o=>{ const bal=o.per-o.gan; return {...o, bal, com:bal<-0.004?Math.round(-bal*pct)/100:0}; });
 }
 function pasesCuenta(){
-  let debo=0; for(const s of pasesSemanas()) debo+=s.gan-s.per-s.com;
+  let debo=0; for(const s of pasesSemanas()) debo+=s.gan-s.per; for(const m of pasesMeses()) debo-=m.com;
   for(const x of state.pases.pagos){ if(x.anul||x.mon!==state.moneda) continue; debo += x.dir==="cobre"?x.monto:-x.monto; }
   return debo;
 }
 function pasesMes(mes){
   const ids=pasesIds(); let res=0,n=0;
   for(const it of state.pases.items){ if(it.anul||!ids.has(it.cli)||!it.fecha||it.fecha.slice(0,7)!==mes) continue; res += it.res==="gano"?-it.monto:it.monto; n++; }
-  let com=0; for(const s of pasesSemanas()) if(s.fin.slice(0,7)===mes) com+=s.com;
+  let com=0; for(const m of pasesMeses()) if(m.mes===mes) com+=m.com;
   return {res,com,n};
 }
 async function guardarPases(){ await db.doc("ajustes/pases").set(state.pases); }
@@ -1001,7 +1008,7 @@ function openPases(){
     const cli=[...state.clients].sort((a,z)=>a.nombre.localeCompare(z.nombre,"es"));
     root.innerHTML=`<div class="modal" id="pbg"><div class="card" style="width:min(620px,100%);max-height:92vh;overflow:auto">
       <h3>Pases a otro corredor${state.moneda==="USD"?" · dólares":""}</h3>
-      <p class="note" style="margin:0">Una jugada que pasas al corredor sigue como débito del cliente. Si el corredor la ganó, la pagas completa; si la perdió, te la paga. Cada semana (lunes a domingo): si el corredor sale ganando en el balance de los pases, te toca comisión sobre esa ganancia; si sales ganando tú, no hay comisión.</p>
+      <p class="note" style="margin:0">Una jugada que pasas al corredor sigue como débito del cliente. Si el corredor la ganó, la pagas completa; si la perdió, te la paga. Cada mes: si el corredor sale ganando en el balance de los pases del mes, te toca comisión sobre esa ganancia; si sales ganando tú, no hay comisión.</p>
       <div class="grid2"><div class="field"><label class="label" for="pcN">Corredor</label><input id="pcN" value="${esc(co.nombre)}"></div>
         <div class="field"><label class="label" for="pcP">% comisión que te toca</label><input id="pcP" class="num" type="number" min="0" max="100" step="0.01" value="${Number(co.pct)||0}"></div></div>
       <div class="row"><button type="button" id="pcSave">Guardar corredor</button></div>
@@ -1017,7 +1024,8 @@ function openPases(){
       </form>
       <p class="note" id="pMsg" role="status" style="margin:0">${esc(msg||"")}</p>
       <h3 style="font-size:15px">Por semana</h3>
-      ${S.length?`<div style="overflow-x:auto"><table><thead><tr><th>Semana</th><th class="r">Ganó el corredor</th><th class="r">Perdió el corredor</th><th class="r">Balance tuyo</th><th class="r">Comisión</th></tr></thead><tbody>${S.map(x=>`<tr><td>${fd(x.w)} al ${fd(x.fin)}</td><td class="r num">${fmtC(x.gan)}</td><td class="r num">${fmtC(x.per)}</td><td class="r num ${cls(x.bal)}">${fmtC(x.bal)}</td><td class="r num">${fmtC(x.com)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Todavía no hay pases en esta moneda.</p>`}
+      ${S.length?`<div style="overflow-x:auto"><table><thead><tr><th>Semana</th><th class="r">Ganó el corredor</th><th class="r">Perdió el corredor</th><th class="r">Balance tuyo</th></tr></thead><tbody>${S.map(x=>`<tr><td>${fd(x.w)} al ${fd(x.fin)}</td><td class="r num">${fmtC(x.gan)}</td><td class="r num">${fmtC(x.per)}</td><td class="r num ${cls(x.bal)}">${fmtC(x.bal)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Todavía no hay pases en esta moneda.</p>`}
+      ${S.length?`<h3 style="font-size:15px">Por mes (comisión ${Number(co.pct)||0}%)</h3><div style="overflow-x:auto"><table><thead><tr><th>Mes</th><th class="r">Ganó el corredor</th><th class="r">Perdió el corredor</th><th class="r">Balance tuyo</th><th class="r">Comisión</th></tr></thead><tbody>${pasesMeses().map(x=>`<tr><td>${esc(mesNombre(x.mes))}</td><td class="r num">${fmtC(x.gan)}</td><td class="r num">${fmtC(x.per)}</td><td class="r num ${cls(x.bal)}">${fmtC(x.bal)}</td><td class="r num">${fmtC(x.com)}</td></tr>`).join("")}</tbody></table></div>`:""}
       <h3 style="font-size:15px">Pases anotados</h3>
       ${items.length?`<div style="overflow-x:auto"><table><tbody>${items.map(i=>`<tr ${i.anul?'style="opacity:.55"':""}><td>${fd(i.fecha)}</td><td>${esc(cn(i.cli))}${i.nota?` <span class="note">${esc(i.nota)}</span>`:""}</td><td>${i.res==="gano"?"Ganó":"Perdió"}</td><td class="r num">${fmtC(i.monto)}</td><td><button type="button" data-pan="${esc(i.id)}">${i.anul?"Restaurar":"Anular"}</button></td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Sin pases.</p>`}
       <h3 style="font-size:15px">Liquidaciones con el corredor</h3>
@@ -1722,14 +1730,18 @@ function prPases(d,h){
   const ids=pasesIds(), L=state.pases.items.filter(i=>!i.anul&&ids.has(i.cli)&&i.fecha>=d&&i.fecha<=h).sort((a,z)=>a.fecha.localeCompare(z.fecha));
   if(!L.length) return null;
   const S=pasesSemanas().filter(x=>x.fin>=d&&x.w<=h).reverse();
-  const T=S.reduce((a,x)=>({gan:a.gan+x.gan,per:a.per+x.per,bal:a.bal+x.bal,com:a.com+x.com}),{gan:0,per:0,bal:0,com:0});
+  const T=S.reduce((a,x)=>({gan:a.gan+x.gan,per:a.per+x.per,bal:a.bal+x.bal,com:0}),{gan:0,per:0,bal:0,com:0});
+  const MS=pasesMeses().filter(x=>x.mes>=d.slice(0,7)&&x.mes<=h.slice(0,7)).reverse(); T.com=MS.reduce((a,x)=>a+x.com,0);
   const nm=id=>{const c=state.clientsAll.find(x=>x.id===id);return c?[c.codigo,c.nombre].filter(Boolean).join(" · "):""};
   return {html:`<section class="pr-sec">${prHead("Pases a otro corredor","Del "+fd(d)+" al "+fd(h))}
     <div class="pr-box">${prBox("Ganó el corredor",fmtC(T.gan))}${prBox("Perdió el corredor",fmtC(T.per))}${prBox("Balance tuyo",fmtC(T.bal),cls(T.bal))}${prBox("Comisión",fmtC(T.com))}${prBox("Saldo con el corredor",fmtC(pasesCuenta()))}</div>
     <h2 class="pr-h2">Por semana</h2>
-    <table><thead><tr><th>Semana</th><th class="r">Ganó el corredor</th><th class="r">Perdió el corredor</th><th class="r">Balance tuyo</th><th class="r">Comisión</th></tr></thead>
-    <tbody>${S.map(x=>`<tr><td>${fd(x.w)} al ${fd(x.fin)}</td><td class="r num">${fmtC(x.gan)}</td><td class="r num">${fmtC(x.per)}</td><td class="r num ${cls(x.bal)}">${fmtC(x.bal)}</td><td class="r num">${fmtC(x.com)}</td></tr>`).join("")}</tbody>
-    <tfoot><tr><td>Total</td><td class="r num">${fmtC(T.gan)}</td><td class="r num">${fmtC(T.per)}</td><td class="r num">${fmtC(T.bal)}</td><td class="r num">${fmtC(T.com)}</td></tr></tfoot></table>
+    <table><thead><tr><th>Semana</th><th class="r">Ganó el corredor</th><th class="r">Perdió el corredor</th><th class="r">Balance tuyo</th></tr></thead>
+    <tbody>${S.map(x=>`<tr><td>${fd(x.w)} al ${fd(x.fin)}</td><td class="r num">${fmtC(x.gan)}</td><td class="r num">${fmtC(x.per)}</td><td class="r num ${cls(x.bal)}">${fmtC(x.bal)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td>Total</td><td class="r num">${fmtC(T.gan)}</td><td class="r num">${fmtC(T.per)}</td><td class="r num">${fmtC(T.bal)}</td></tr></tfoot></table>
+    <h2 class="pr-h2">Por mes</h2>
+    <table><thead><tr><th>Mes</th><th class="r">Ganó el corredor</th><th class="r">Perdió el corredor</th><th class="r">Balance tuyo</th><th class="r">Comisión</th></tr></thead>
+    <tbody>${MS.map(x=>`<tr><td>${esc(mesNombre(x.mes))}</td><td class="r num">${fmtC(x.gan)}</td><td class="r num">${fmtC(x.per)}</td><td class="r num ${cls(x.bal)}">${fmtC(x.bal)}</td><td class="r num">${fmtC(x.com)}</td></tr>`).join("")}</tbody></table>
     <h2 class="pr-h2">Pases</h2>
     <table><thead><tr><th>Fecha</th><th>Cliente</th><th>Resultado del corredor</th><th class="r">Monto</th></tr></thead>
     <tbody>${L.map(i=>`<tr><td>${fd(i.fecha)}</td><td>${esc(nm(i.cli))}</td><td>${i.res==="gano"?"Ganó":"Perdió"}</td><td class="r num">${fmtC(i.monto)}</td></tr>`).join("")}</tbody></table></section>`};
