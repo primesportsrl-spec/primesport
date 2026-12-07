@@ -56,13 +56,19 @@ button.danger{color:var(--neg);border-color:var(--neg)}
 button.ghost{border-color:transparent;background:transparent;padding:6px 10px}
 button:disabled{opacity:.5;cursor:not-allowed}
 input,select,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;min-width:0}
+.more{position:relative}
+.more summary{list-style:none;cursor:pointer;padding:6px 10px;border-radius:8px;border:1px solid transparent}
+.more summary::-webkit-details-marker{display:none}
+.more summary:hover,.more[open] summary{border-color:var(--accent)}
+.more .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:2px;min-width:160px;box-shadow:0 6px 18px rgba(0,0,0,.12)}
+.more .menu button{text-align:left;width:100%}
 .cg{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:5px;font-size:.92rem}
 .cg .rw{display:flex;justify-content:space-between;gap:12px}
 .cg .tt{border-top:1px solid var(--line);padding-top:6px;font-weight:700}
 .cg .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .cg h2{margin:0;font-size:1rem;font-family:var(--display)}
 .cg small{color:var(--muted)}
-.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .summary>div{background:var(--panel);padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
 .summary .v{font-size:1.15rem;font-weight:600}
 @media (max-width:720px){.summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -258,13 +264,16 @@ table.rpt tfoot td{font-weight:700;background:var(--soft);border-top:2px solid v
   </header>
   <div class="row note" style="justify-content:flex-end;margin-top:-8px">
     <span id="who"></span>
-    <button class="ghost" id="btnReload" title="Volver a cargar los datos">Actualizar</button>
+    <button id="btnCierre" hidden title="Cierre del mes: balance, pases, dólares, proveedor y reparto">Cerrar mes</button>
     <button class="ghost" id="btnPrint" title="Imprimir reportes">Imprimir</button>
-    <button class="ghost" id="btnBonos" hidden>Bonos</button>
-    <button class="ghost" id="btnPases" hidden>Pases</button>
-    <button class="ghost" id="btnCompras" hidden>Compras US$</button>
-    <button class="ghost" id="btnUsers" hidden>Usuarios</button>
-    <button class="ghost" id="btnLogout">Salir</button>
+    <details class="more" id="moreMenu"><summary>Más ▾</summary><div class="menu">
+      <button class="ghost" id="btnPases" hidden>Pases</button>
+      <button class="ghost" id="btnCompras" hidden>Compras US$</button>
+      <button class="ghost" id="btnBonos" hidden>Bonos</button>
+      <button class="ghost" id="btnUsers" hidden>Usuarios</button>
+      <button class="ghost" id="btnReload" title="Volver a cargar los datos">Actualizar</button>
+      <button class="ghost" id="btnLogout">Salir</button>
+    </div></details>
   </div>
 
   <div id="banner" class="banner" hidden></div>
@@ -276,6 +285,7 @@ table.rpt tfoot td{font-weight:700;background:var(--soft);border-top:2px solid v
     <div><span class="label">Saldo a favor de clientes</span><span class="v num pos" id="sOwe">RD$0.00</span></div>
     <div><span class="label">Clientes deben</span><span class="v num neg" id="sDue">RD$0.00</span></div>
     <div><span class="label">Neto hoy (ganan − pierden)</span><span class="v num" id="sToday">RD$0.00</span></div>
+    <div><span class="label" id="sMesL">Balance neto del mes</span><span class="v num" id="sMes">RD$0.00</span></div>
   </section>
 
   <section id="cuadreGen" class="cg" aria-label="Cuadre general" hidden></section>
@@ -371,10 +381,11 @@ let db=null, downloads=null;
 const fechaLarga = s => { const d=parseYmd(s); return d.getDate()+" "+MESES[d.getMonth()]+" "+d.getFullYear(); };
 const corteF = () => state.corte?.fecha || null;
 const MESES_HIST=["2026-03","2026-04","2026-05","2026-06","2026-07","2026-08","2026-09"];
+function mesesLista(){ const out=[], hoy=todayStr().slice(0,7); let [y,m]=[2026,3]; while((y+"-"+String(m).padStart(2,"0"))<=hoy){ out.push(y+"-"+String(m).padStart(2,"0")); m++; if(m>12){m=1;y++;} } return out; }
 const finDeMes = k => { const [y,m]=k.split("-").map(Number); return k+"-"+String(new Date(y,m,0).getDate()).padStart(2,"0"); };
 // mes elegido dentro del histórico: [primer día, último día] (sin pasar del corte)
-function rangoMes(){ const cf=corteF(); if(!cf||state.era!=="historico"||!state.mes) return null; const fin=finDeMes(state.mes); return [state.mes+"-01", fin>cf?cf:fin]; }
-function enEra(f){ const cf=corteF(); if(!cf||!f) return true; if(state.era!=="historico") return f>cf; const r=rangoMes(); return r ? (f>=r[0]&&f<=r[1]) : f<=cf; }
+function rangoMes(){ const cf=corteF(); if(!state.mes) return null; if(cf&&state.era!=="historico") return null; const fin=finDeMes(state.mes); return [state.mes+"-01", cf&&fin>cf?cf:fin]; }
+function enEra(f){ const cf=corteF(); if(!f) return true; if(!cf){ const r0=rangoMes(); return r0?(f>=r0[0]&&f<=r0[1]):true; } if(state.era!=="historico") return f>cf; const r=rangoMes(); return r ? (f>=r[0]&&f<=r[1]) : f<=cf; }
 const fechaFuera = f => !enEra(f);
 function applyEra(){
   if (!state.clientsAll.some(c=>(c.moneda||"DOP")===state.moneda)) state.moneda="DOP";
@@ -394,7 +405,8 @@ function aplicarEra(){
 }
 function puedeEscribir(){ return state.canWrite && (state.era!=="historico" || !corteF() || !state.corte.hold || state.unlockHist); }
 function eraDefaults(){
-  const cf=corteF(); if(!cf) return;
+  const cf=corteF();
+  if(!cf){ const rm0=rangoMes(); if(rm0){ state.desde=rm0[0]; state.hasta=rm0[1]; state.weekStart=mondayOf(rm0[1]); } else { state.desde="2026-03-01"; state.hasta=todayStr(); state.weekStart=mondayOf(todayStr()); } return; }
   const rm=rangoMes();
   if (rm){ state.desde=rm[0]; state.hasta=rm[1]; state.weekStart=mondayOf(rm[1]); }
   else if (state.era==="historico"){ state.desde="2026-03-01"; state.hasta=cf; state.weekStart=mondayOf(cf); }
@@ -422,7 +434,16 @@ function setMoneda(k){ state.moneda=k; state.selected=null; state.confirmDel=nul
 function renderEra(){
   renderMon();
   const cf=corteF(), tabs=$("eraTabs"), bn=$("eraBanner");
-  tabs.hidden=!cf; if(!cf){ bn.hidden=true; return; }
+  tabs.hidden=!cf;
+  if(!cf){
+    const mt0=$("mesTabs"); mt0.hidden=false;
+    mt0.innerHTML=`<button type="button" data-mes="" aria-pressed="${!state.mes}">Todo</button>`+mesesLista().map(k=>`<button type="button" data-mes="${k}" aria-pressed="${state.mes===k}">${esc(mesNombre(k).split(" ")[0])}</button>`).join("");
+    if(state.mes){ let ini=0, fin=0; for (const m of state.moves){ if (m.sintetico) ini+=m.monto; fin+=val(m); }
+      bn.hidden=false; bn.className="banner era nuevo";
+      bn.innerHTML=`<span><b>${esc(mesNombre(state.mes))}</b> · Arrastre de meses anteriores: <b class="num">${fmt(ini)}</b> · saldo al cierre del mes: <b class="num">${fmt(fin)}</b> (positivo = a favor de clientes). Solo se aceptan fechas de este mes.</span>`;
+    } else bn.hidden=true;
+    return;
+  }
   tabs.querySelector('[data-era="nuevo"]').textContent="Desde "+fechaLarga(addDays(cf,1));
   tabs.querySelector('[data-era="historico"]').textContent="Histórico hasta "+fechaLarga(cf);
   tabs.querySelectorAll("[data-era]").forEach(b=>b.setAttribute("aria-pressed", b.dataset.era===state.era));
@@ -467,6 +488,7 @@ function status(c, bal){
 function render(){
   renderEra();
   $("btnCompras").hidden = !state.canWrite || !state.clientsAll.some(c=>(c.moneda||"DOP")==="USD");
+  $("btnCierre").hidden = !state.canWrite;
   document.querySelectorAll("[data-view]").forEach(x=>x.setAttribute("aria-pressed", x.dataset.view===state.view));
   $("clientesView").style.display = state.view==="clientes" ? "contents" : "none";
   $("reportView").hidden = state.view!=="reporte";
@@ -482,6 +504,7 @@ function render(){
   $("sDue").textContent = fmt(due);
   const st=$("sToday"); st.textContent = fmt(today); st.className = "v num " + (today>0?"neg":today<0?"pos":"");
   st.title = "Positivo = los clientes ganaron más de lo que perdieron hoy";
+  { const mes0=state.mes||todayStr().slice(0,7), B0=mesBalance(mes0); $("sMesL").textContent="Balance neto de "+mesNombre(mes0).split(" ")[0].toLowerCase(); const sm=$("sMes"); sm.textContent=fmt(B0.neto); sm.className="v num "+(B0.neto>0.004?"pos":B0.neto<-0.004?"neg":""); sm.title="Juego (pierden − ganan) menos bonos del mes"; }
 
   renderCG();
   // list
@@ -632,14 +655,16 @@ function renderReport(){
   // reported profit check
   const rep = has(cu.reportada) ? Number(cu.reportada) : null;
   const ei = has(cu.efIni) ? Number(cu.efIni) : null, ef = has(cu.efFin) ? Number(cu.efFin) : null;
-  const efEsperado = ei!=null ? ei + T.deposito - T.retiro : null;
+  const PP=pasesPer(state.desde,state.hasta), hayPP=PP.n>0||PP.com>0.004||Math.abs(PP.pagos)>0.004;
+  const entr=has(cu.entregado)?Number(cu.entregado):0;
+  const efEsperado = ei!=null ? ei + T.deposito - T.retiro + PP.pagos - entr : null;
   const mk=Object.keys(months).sort();
   const cfR=corteF();
   const rmR=rangoMes();
   const quick=rmR ? [[rmR[0],rmR[1],"Todo "+mesNombre(state.mes).split(" ")[0]]] : cfR ? (state.era==="historico"
       ? [["2026-03-01",cfR,"Todo el histórico"],["2026-06-01","2026-09-30","Jun – Sep 2026"],[cfR.slice(0,8)+"01",cfR,"Último mes"]]
       : [[addDays(cfR,1),todayStr(),"Desde el corte"],[todayStr().slice(0,8)+"01",todayStr(),"Este mes"],[mondayOf(todayStr()),addDays(mondayOf(todayStr()),6),"Esta semana"]])
-    : [["2026-03-01",todayStr(),"Desde marzo 2026"],["2026-06-01","2026-09-30","Jun – Sep 2026"],[todayStr().slice(0,8)+"01",todayStr(),"Este mes"],[mondayOf(todayStr()),addDays(mondayOf(todayStr()),6),"Esta semana"],["2000-01-01","2099-12-31","Todo"]];
+    : [["2026-03-01",todayStr(),"Desde marzo 2026"],[todayStr().slice(0,8)+"01",todayStr(),"Este mes"],[mondayOf(todayStr()),addDays(mondayOf(todayStr()),6),"Esta semana"],["2000-01-01","2099-12-31","Todo"]];
   const dc = cfR && state.era==="historico" && !state.mes ? Object.values(diffCorte()).filter(x=>Math.abs(x.libreta)>0.004||Math.abs(x.conf)>0.004).sort((a,z)=>Math.abs(z.dif)-Math.abs(a.dif)) : null;
   const dcT = dc ? dc.reduce((a,x)=>({l:a.l+x.libreta,c:a.c+x.conf,d:a.d+x.dif}),{l:0,c:0,d:0}) : null;
   el.innerHTML = `<div class="rep">
@@ -680,6 +705,10 @@ function renderReport(){
           <div><span class="label">Les debes a clientes</span><span class="v num ${T.favor>0.004?"neg":""}">${fmt(T.favor)}</span></div>
           <div><span class="label">Clientes te deben</span><span class="v num ${T.deben>0.004?"pos":""}">${fmt(T.deben)}</span></div>
         </div>
+        ${hayPP?`<div class="eq"><span>Balance neto de los clientes</span><span class="num ${cls(T.banca)}">${fmt(T.banca)}</span>
+          <span>${PP.res>=0?"+":"−"} Pases a otro corredor (resultado)</span><span class="num ${cls(PP.res)}">${fmt(PP.res)}</span>
+          <span>+ Comisión por pases</span><span class="num">${fmt(PP.com)}</span>
+          <span class="tot">= Balance neto después de pases</span><span class="num tot ${cls(T.banca+PP.tot)}">${fmt(T.banca+PP.tot)}</span></div>`:""}
         <p class="note" style="margin:0">Visto desde ti: verde suma y rojo resta. El Balance al cierre es la suma de los saldos de tus clientes: positivo = los clientes te deben; negativo = tú les debes. El resultado de las apuestas suma si los jugadores pierden más de lo que ganan; los bonos restan. Lo que entró y salió en efectivo está en Verificación. En la ficha de cada cliente el saldo se sigue viendo desde el cliente (verde = se le debe).</p>
       </section>
 
@@ -688,9 +717,10 @@ function renderReport(){
         <div class="inline-in"><label for="cuRep">Balance según tu reporte del sistema</label><input id="cuRep" class="num" type="number" step="0.01" placeholder="Ej. 500000" value="${has(cu.reportada)?cu.reportada:""}"></div>
         ${rep!=null?`<div class="verdict ${Math.abs(rep-T.banca)<1||Math.abs(rep-T.juego)<1?"ok":"bad"}">${Math.abs(rep-T.banca)<1?"Coincide con la balance neto de la libreta (después de bonos).":Math.abs(rep-T.juego)<1?`Coincide con el resultado del juego <b>antes de bonos</b>. Tu reporte no descuenta los ${fmt(T.bonos)} de bonos; el balance neto real es ${fmt(T.banca)}.`:`Tu reporte dice ${fmt(rep)}. La libreta da ${fmt(T.juego)} antes de bonos y ${fmt(T.banca)} después de bonos. Diferencia contra la neta: <b class="num">${fmt(rep-T.banca)}</b>. Revisa si tu reporte incluye los bonos y busca jugadas que estén en un lado y no en el otro.`}</div>`:""}
         <div class="inline-in"><label for="cuEi">Efectivo (caja + banco) al inicio</label><input id="cuEi" class="num" type="number" step="0.01" placeholder="0.00" value="${has(cu.efIni)?cu.efIni:""}"></div>
+        <div class="inline-in"><label for="cuEn">Entregado o pagado en el período (socios, proveedor, otros)</label><input id="cuEn" class="num" type="number" step="0.01" placeholder="0.00" value="${has(cu.entregado)?cu.entregado:""}"></div>
         <div class="inline-in"><label for="cuEf">Efectivo (caja + banco) al cierre, real</label><input id="cuEf" class="num" type="number" step="0.01" placeholder="0.00" value="${has(cu.efFin)?cu.efFin:""}"></div>
         ${efEsperado!=null?`<div class="eq">
-            <span>Efectivo esperado al cierre (inicio + depósitos − retiros)</span><span class="num">${fmt(efEsperado)}</span>
+            <span>Efectivo esperado al cierre (inicio + depósitos − retiros${hayPP&&Math.abs(PP.pagos)>0.004?" ± pagos de pases":""}${entr?" − entregado":""})</span><span class="num">${fmt(efEsperado)}</span>
             ${ef!=null?`<span>Efectivo real al cierre</span><span class="num">${fmt(ef)}</span>
             <span class="tot">Diferencia de efectivo</span><span class="num tot ${cls(ef-efEsperado)}">${fmt(ef-efEsperado)}</span>`:""}
           </div>`:""}
@@ -744,7 +774,7 @@ let cuTimer;
 function cuGet(m){ m=m||state.moneda||"DOP"; const c=state.cuadre||{}; if(c.DOP||c.USD) return c[m]||{}; return m==="DOP"?c:{}; }
 function saveCuadre(){
   const c0=state.cuadre||{}, base=(c0.DOP||c0.USD)?{...c0}:{DOP:{...c0}};
-  base[state.moneda||"DOP"]={ reportada:$("cuRep").value, efIni:$("cuEi").value, efFin:$("cuEf").value };
+  base[state.moneda||"DOP"]={ reportada:$("cuRep").value, efIni:$("cuEi").value, efFin:$("cuEf").value, entregado:$("cuEn")?.value||"" };
   state.cuadre=base;
   clearTimeout(cuTimer);
   cuTimer=setTimeout(async()=>{ if(!db||!state.canWrite) return; try{ await db.doc("ajustes/cuadre").set({...state.cuadre}); }catch(e){} }, 800);
@@ -754,7 +784,7 @@ document.addEventListener("change", e=>{
   const id=e.target.id;
   if (id==="rDesde"||id==="rHasta"){ const d=$("rDesde").value, h=$("rHasta").value; if(d&&h){ state.desde=d<=h?d:h; state.hasta=d<=h?h:d; renderReport(); } }
   if (id==="rSort"){ state.sortR=e.target.value; renderReport(); }
-  if (id==="cuRep"||id==="cuEi"||id==="cuEf") saveCuadre();
+  if (id==="cuRep"||id==="cuEi"||id==="cuEf"||id==="cuEn") saveCuadre();
 });
 async function exportReport(){
   if(!downloads) return; const {list,T}=periodData(); const q=s=>'"'+String(s??"").replace(/"/g,'""')+'"';
@@ -874,8 +904,10 @@ function renderCG(){
   const r=cgCalc();
   if(!r){ el.hidden=!state.canWrite; el.innerHTML=state.canWrite?`<div class="hd"><small>Cuadre general sin configurar en esta moneda.</small><button type="button" class="ghost" id="cgNew">Configurar</button></div>`:""; return; }
   el.hidden=false;
+  const est=Math.abs(r.dif)<0.5?"cuadrado":(r.dif>0?"falta por explicar ":"sobra ")+fmt(Math.abs(r.dif));
+  if(!state.cgOpen){ el.innerHTML=`<div class="hd"><button type="button" class="ghost" id="cgTog" aria-expanded="false">▸ Cuadre general · <b class="${Math.abs(r.dif)<0.5?"pos":"neg"}">${est}</b></button>${state.canWrite?`<button type="button" class="ghost" id="cgEdit">Editar</button>`:""}</div>`; return; }
   const row=(l,v,c)=>`<div class="rw"><span>${l}</span><span class="num ${c||""}">${fmt(v)}</span></div>`;
-  el.innerHTML=`<div class="hd"><h2>Cuadre general desde ${fd(r.cfg.desde)} hasta ${r.cfg.hasta?fd(r.cfg.hasta):"hoy"}</h2>${state.canWrite?`<button type="button" class="ghost" id="cgEdit">Editar</button>`:""}</div>
+  el.innerHTML=`<div class="hd"><button type="button" class="ghost" id="cgTog" aria-expanded="true"><h2 style="display:inline">▾ Cuadre general desde ${fd(r.cfg.desde)} hasta ${r.cfg.hasta?fd(r.cfg.hasta):"hoy"}</h2></button>${state.canWrite?`<button type="button" class="ghost" id="cgEdit">Editar</button>`:""}</div>
     ${row("Balance neto acumulado (juego − bonos)",r.neto)}
     <div class="rw" style="margin-top:4px"><small>Lo que debería estar en tu mano o por cobrar:</small></div>
     ${row("Efectivo en caja"+(r.cfg.efectivoNota?` <small>${esc(r.cfg.efectivoNota)}</small>`:""),r.ef)}
@@ -995,6 +1027,13 @@ function pasesMes(mes){
   for(const it of state.pases.items){ if(it.anul||!ids.has(it.cli)||!it.fecha||it.fecha.slice(0,7)!==mes) continue; res += it.res==="gano"?-it.monto:it.monto; n++; }
   let com=0; for(const m of pasesMeses()) if(m.mes===mes) com+=m.com;
   return {res,com,n};
+}
+function pasesPer(d,h){
+  const ids=pasesIds(); let res=0,n=0;
+  for(const it of state.pases.items){ if(it.anul||!ids.has(it.cli)||!it.fecha||it.fecha<d||it.fecha>h) continue; res += it.res==="gano"?-it.monto:it.monto; n++; }
+  let com=0; for(const m of pasesMeses()) if(m.mes>=d.slice(0,7)&&m.mes<=h.slice(0,7)) com+=m.com;
+  let pagos=0; for(const x of state.pases.pagos){ if(x.anul||x.mon!==state.moneda||x.fecha<d||x.fecha>h) continue; pagos += x.dir==="cobre"?x.monto:-x.monto; }
+  return {res,com,n,pagos,tot:res+com};
 }
 async function guardarPases(){ await db.doc("ajustes/pases").set(state.pases); }
 function openPases(){
@@ -1196,7 +1235,10 @@ document.addEventListener("click", async e=>{
   if (t.dataset.id){ state.selected=t.dataset.id; state.confirmDel=null; render(); window.scrollTo({top:0}); return; }
   if (t.id==="back"){ state.selected=null; render(); return; }
   if (t.id==="btnNew"){ openClientModal(null); return; }
+  if (t.closest&&t.closest("#moreMenu .menu")) $("moreMenu").open=false;
+  if (!(t.closest&&t.closest("#moreMenu")) && $("moreMenu")) $("moreMenu").open=false;
   if (t.id==="btnPrint"){ openPrint(); return; }
+  if (t.id==="btnCierre"){ const td=todayStr(); let y=+td.slice(0,4), m=+td.slice(5,7); if(+td.slice(8)<=10){ m--; if(m<1){m=12;y--;} } pr.mes=y+"-"+String(m).padStart(2,"0"); pr.ambas=true; openPrint("cierre"); return; }
   if (t.id==="prCliBtn"){ openPrint("estado", state.selected); return; }
   if (t.id==="prRepBtn"){ openPrint("resumen"); return; }
   if (t.id==="actC"){
@@ -1226,6 +1268,7 @@ document.addEventListener("click", async e=>{
   if (t.id==="btnBonos"){ openBonos(); return; }
   if (t.id==="btnPases"){ openPases(); return; }
   if (t.id==="btnCompras"){ openCompras(); return; }
+  if (t.id==="cgTog"||t.closest("#cgTog")){ state.cgOpen=!state.cgOpen; renderCG(); return; }
   if (t.id==="cgEdit"||t.id==="cgNew"){ openCuadreGen(); return; }
   if (t.dataset.del){ state.confirmDel=t.dataset.del; render(); return; }
   if (t.hasAttribute("data-delno")){ state.confirmDel=null; render(); return; }
@@ -1381,7 +1424,11 @@ async function loadAll(){
     state.allMoves = all.filter(m=>!m.anulado);
     state.allAnul = all.filter(m=>m.anulado);
     const ajC=aj.find(a=>a.clave==="cuadre"), ajB=aj.find(a=>a.clave==="bonos"), ajK=aj.find(a=>a.clave==="corte");
-    state.corte = ajK?.valor?.fecha ? ajK.valor : null;
+    const kv = ajK?.valor?.fecha ? ajK.valor : null;
+    /* corte unificado: sin pestañas histórico / desde el corte; los "saldo inicial" del día siguiente al corte son duplicados del historial y se ignoran */
+    state.corteArr = kv&&kv.unificado ? kv.fecha : null;
+    state.corte = kv&&!kv.unificado ? kv : null;
+    if (state.corteArr){ const dup=addDays(state.corteArr,1); state.allMoves=state.allMoves.filter(m=>!(m.tipo==="inicial"&&m.fecha===dup)); }
     if (!state.eraInit){ state.eraInit=true; eraDefaults(); }
     applyEra();
     if (ajC && !document.activeElement?.id?.startsWith("cu")) state.cuadre = ajC.valor||{};
@@ -1426,6 +1473,7 @@ async function enter(){
   $("btnBonos").hidden = !state.canWrite;
   $("btnPases").hidden = !state.canWrite;
   $("btnCompras").hidden = !state.canWrite || !state.clientsAll.some(c=>(c.moneda||"DOP")==="USD");
+  $("btnCierre").hidden = !state.canWrite;
   $("who").textContent = session.user.email + " · " + ({admin:"Administrador",editor:"Editor",lectura:"Solo lectura"}[rol]);
   const bn=$("banner"); bn.hidden = state.canWrite; bn.textContent = "Modo solo lectura: puedes consultar saldos pero no registrar movimientos.";
   render(); loadAll();
@@ -1538,13 +1586,12 @@ const fd = s => { if(!s) return ""; const [y,m,d]=s.split("-"); return d+"/"+m+"
 const sitTxt = (c,v) => v>0.004?"Se le debe al cliente":v<-0.004?(c.limite>0&&-v>c.limite?"Debe · pasó el límite":"El cliente debe"):"Al día";
 function prEraRange(){
   const cf=corteF();
-  if (cf && rangoMes()) return rangoMes();
+  if (rangoMes()) return rangoMes();
   if (cf) return state.era==="historico" ? ["2026-03-01",cf] : [addDays(cf,1), todayStr()>cf?todayStr():addDays(cf,1)];
   return ["2000-01-01", todayStr()];
 }
 function prEraTxt(){
-  const cf=corteF(); if(!cf) return "";
-  if (rangoMes()) return mesNombre(state.mes);
+  const cf=corteF(); if(rangoMes()) return mesNombre(state.mes); if(!cf) return "";
   return state.era==="historico" ? "Histórico hasta "+fechaLarga(cf) : "Desde "+fechaLarga(addDays(cf,1));
 }
 function prHead(titulo, sub){
@@ -1602,10 +1649,11 @@ function prCuadre(d,h){
   const {T,months}=periodData(d,h); const mk=Object.keys(months).sort();
   const cu=cuGet(), has=n=>n!==""&&n!=null&&!isNaN(Number(n));
   const ei=has(cu.efIni)?Number(cu.efIni):null, ef=has(cu.efFin)?Number(cu.efFin):null, rep=has(cu.reportada)?Number(cu.reportada):null;
-  const esp = ei!=null ? ei+T.deposito-T.retiro : null;
+  const PP=pasesPer(d,h), hayPP=PP.n>0||PP.com>0.004||Math.abs(PP.pagos)>0.004, entr=has(cu.entregado)?Number(cu.entregado):0;
+  const esp = ei!=null ? ei+T.deposito-T.retiro+PP.pagos-entr : null;
   const ver=[]; 
   if (rep!=null) ver.push([ "Balance según el reporte del sistema", fmtC(rep) ],[ "Balance neto de la libreta", fmtC(T.banca) ]);
-  if (esp!=null){ ver.push([ "Efectivo esperado al cierre (inicio + depósitos − retiros)", fmtC(esp) ]); if(ef!=null) ver.push([ "Efectivo real al cierre", fmtC(ef) ],[ "Diferencia de efectivo", fmtC(ef-esp) ]); }
+  if (esp!=null){ ver.push([ "Efectivo esperado al cierre", fmtC(esp) ]); if(ef!=null) ver.push([ "Efectivo real al cierre", fmtC(ef) ],[ "Diferencia de efectivo", fmtC(ef-esp) ]); }
   return {html:`<section class="pr-sec">${prHead("Cuadre del período", "Del "+fd(d)+" al "+fd(h))}
     <div class="pr-eq">
       <span>Balance pendiente</span><span class="num ${cls(-T.start)}">${fmtC(-T.start)}</span>
@@ -1617,6 +1665,7 @@ function prCuadre(d,h){
       <span class="tot">= Balance al cierre</span><span class="num tot ${cls(-T.fin)}">${fmtC(-T.fin)}</span>
     </div>
     <div class="pr-box">${prBox("Resultado del juego",fmtC(T.juego),T.juego>=0?"pos":"neg")}${prBox("Bonos dados",fmtC(-T.bonos),T.bonos>0.004?"neg":"")}${prBox("Balance neto",fmtC(T.banca),T.banca>=0?"pos":"neg")}${prBox("Les debes a clientes",fmtC(T.favor),T.favor>0.004?"neg":"")}${prBox("Clientes te deben",fmtC(T.deben),T.deben>0.004?"pos":"")}</div>
+    ${hayPP?`<div class="pr-eq"><span>Balance neto de los clientes</span><span class="num ${cls(T.banca)}">${fmtC(T.banca)}</span><span>Pases a otro corredor (resultado)</span><span class="num ${cls(PP.res)}">${fmtC(PP.res)}</span><span>Comisión por pases</span><span class="num">${fmtC(PP.com)}</span><span class="tot">Balance neto después de pases</span><span class="num tot ${cls(T.banca+PP.tot)}">${fmtC(T.banca+PP.tot)}</span></div>`:""}
     ${mk.length?`<table><thead><tr><th>Mes</th><th class="r">Depósitos</th><th class="r">Retiros</th><th class="r">Ganan</th><th class="r">Pierden</th><th class="r">Bonos</th><th class="r">Balance neto</th><th class="r">Efectivo neto</th></tr></thead>
       <tbody>${mk.map(k=>{ const o=months[k], bo=o.bono_deposito+o.bono_perdida, b=o.debito-o.credito-bo; return `<tr><td>${esc(mesNombre(k))}</td><td class="r num">${fmtC(o.deposito)}</td><td class="r num">${fmtC(o.retiro)}</td><td class="r num">${fmtC(o.credito)}</td><td class="r num">${fmtC(o.debito)}</td><td class="r num">${fmtC(bo)}</td><td class="r num ${cls(b)}">${fmtC(b)}</td><td class="r num">${fmtC(o.deposito-o.retiro)}</td></tr>`; }).join("")}</tbody></table>`:""}
     ${pr.ver&&ver.length?`<h2 class="pr-h2">Verificación</h2><div class="pr-eq">${ver.map(x=>`<span>${esc(x[0])}</span><span class="num">${x[1]}</span>`).join("")}</div>`:""}</section>`};
