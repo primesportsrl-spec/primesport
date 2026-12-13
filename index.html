@@ -1698,6 +1698,16 @@ window.__PSICON="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAIAAADTE
     • Los símbolos <b>&lt;</b> y <b>&gt;</b> escritos en notas o nombres se muestran como ‹ ›: es una protección para que nadie pueda meter código en la pantalla de otro usuario.</div>
   </div>
 
+  <div class="panel" style="background:linear-gradient(135deg,#f1eef9,#e5dff5);border-color:#d3cbee;">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;"><div style="width:30px;height:30px;border-radius:9px;background:#2a2440;color:#b9a5e8;display:flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0;">🧾</div><h3 style="font-size:15px;font-weight:700;">Desglose al registrar en el Corte Diario <span style="font-size:11px;color:#5a4a8a;font-weight:800;">NUEVO v7.5.5</span></h3></div>
+    <div style="font-size:13.5px;line-height:1.6;color:var(--ink);">
+    • En <b>Corte Diario</b>, al tocar <b>Registrar</b> en una banca se abre un formulario en lugar de la pregunta de confirmar.<br>
+    • Si la banca <b>entrega</b> (balance positivo): cuenta billete por billete lo que llega (2,000 · 1,000 · 500 · 200 · 100 · 50 · 25 · 10 · 5 · 1). Se registra <b>lo contado</b>. Si falta, la diferencia queda pendiente en la banca; si sobra, queda a su favor.<br>
+    • Si la banca <b>recibe</b> (balance negativo): elige <b>Solo el monto</b> (sale lleno con lo que debe recibir) o <b>Con desglose</b> para contar lo que se envía.<br>
+    • Debajo de la banca queda la línea 🧾 con lo contado. Al abrir <b>Desglose del Corte</b> de esa jornada, sale lleno con la suma de lo contado en las bancas (lo recibido menos lo enviado con desglose).<br>
+    • <b>Recolectar todo</b> sigue registrando de una vez, pero <b>sin desglose</b>.</div>
+  </div>
+
   <div class="panel" style="background:linear-gradient(135deg,#ecf7f4,#dcefe9);border-color:#c4e5dc;">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;"><div style="width:30px;height:30px;border-radius:9px;background:#0f3d3a;color:#8fe0cf;display:flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0;">🏖</div><h3 style="font-size:15px;font-weight:700;">Vacaciones <span style="font-size:11px;color:#0b6b5f;font-weight:800;">NUEVO v7.5.4</span></h3></div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--ink);">
@@ -2349,7 +2359,7 @@ window.__PSICON="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAIAAADTE
       <div class="si-act" style="color:var(--amber);" onclick="doLogout()">Salir</div>
     </div>
   </div>
-  <div style="text-align:center;color:var(--muted);font-size:11px;padding:8px 0 20px;"><span class="js-consorcio">—</span> · AdmBca v7.5.4 nube · Santo Domingo, RD</div>
+  <div style="text-align:center;color:var(--muted);font-size:11px;padding:8px 0 20px;"><span class="js-consorcio">—</span> · AdmBca v7.5.5 nube · Santo Domingo, RD</div>
 </section>
 
 <!-- NAV -->
@@ -2412,8 +2422,8 @@ window.__supabase = createClient(
 window.dispatchEvent(new Event('supabase-ready'));
 </script>
 <script>
-/* ===================== AdmBca v7.5.4 ===================== */
-const APP_VERSION='7.5.4';
+/* ===================== AdmBca v7.5.5 ===================== */
+const APP_VERSION='7.5.5';
 function idConsorcio(){ try{ return (state&&state.consorcio&&state.consorcio.id)||null; }catch(e){ return null; } }
 function nomConsorcio(){ try{ return (state&&state.consorcio&&state.consorcio.nombre)||'AdmBca'; }catch(e){ return 'AdmBca'; } }
 const MONTHS=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
@@ -2532,7 +2542,7 @@ function dbToTxn(r){
             subtype:r.subtipo||'', date:r.fecha, note:r.nota||'' };
   if(r.tipo==='expense'){ t.hasNcf=!!r.tiene_ncf; t.ncf=r.ncf||''; t.bancaAplica=r.banca_aplica||''; }
   if(r.tipo==='out'){ t.outKind=r.tipo_salida; t.dest=r.destino||''; t.reason=r.motivo||''; }
-  if(r.tipo==='collect'){ t.office=r.oficina; t.cuadre=Number(r.cuadre)||0; t.moved=Number(r.movido)||0; t.jornada=r.fecha_jornada||null; }
+  if(r.tipo==='collect'){ t.office=r.oficina; t.cuadre=Number(r.cuadre)||0; t.moved=Number(r.movido)||0; t.jornada=r.fecha_jornada||null; t.desglose=r.desglose||null; }
   return t;
 }
 // Map an app txn object -> DB movimiento row
@@ -2544,6 +2554,7 @@ function txnToDb(t){
            oficina:t.office||null, cuadre:(t.cuadre!=null?t.cuadre:null), movido:(t.moved!=null?t.moved:null),
            fecha_jornada:t.jornada||null,
            banca_aplica:t.bancaAplica||null,
+           desglose:t.desglose||null,   // v7.5.5: conteo por denominación de la recolección
            creado_por:currentUser||null };
 }
 
@@ -2848,6 +2859,7 @@ async function cloudInsertTxn(t){
       console.warn('columna nueva no está en la BD todavía, reintentando sin ella');
       delete row.fecha_jornada;
       delete row.banca_aplica;
+      delete row.desglose;
       ({data,error}=await sb.from('movimientos').insert(row).select());
     }
     if(error)throw error;
@@ -6449,10 +6461,11 @@ async function editarMonto(id){
   if(nuevo===0){ toast('El monto no puede ser cero',false); return; }
   if(!aceptaNegativo&&nuevo<0){ toast('Un gasto o una salida no puede ser negativo',false); return; }
   if(Math.abs(nuevo-actual)<0.01){ toast('No hubo cambios',false); return; }
-  if(!confirm(`¿Cambiar de RD$${fmt(actual)} a RD$${fmt(nuevo)}?`)) return;
-  const cambios = esCollect ? {movido:nuevo} : {monto:nuevo};
+  const conDesglose=esCollect&&t.desglose&&t.desglose.d;
+  if(!confirm(`¿Cambiar de RD$${fmt(actual)} a RD$${fmt(nuevo)}?${conDesglose?'\n\nEl desglose que se contó al registrar ya no cuadrará con el monto nuevo, así que se quita.':''}`)) return;
+  const cambios = esCollect ? (conDesglose?{movido:nuevo,desglose:null}:{movido:nuevo}) : {monto:nuevo};
   if(!await cloudUpdateTxn(id,cambios)){ toast('NO se pudo corregir. Revisa tu conexión.',false); return; }
-  if(esCollect) t.moved=nuevo; else t.amount=nuevo;
+  if(esCollect){ t.moved=nuevo; if(conDesglose) t.desglose=null; } else t.amount=nuevo;
   renderHistory(); renderDash();
   toast('Monto corregido',true);
 }
@@ -6935,6 +6948,7 @@ function renderCorte(){
         <div style="flex:1;background:#f4f6f7;border-radius:8px;padding:7px 9px;"><div style="font-weight:600;">Movido hoy</div><div style="font-size:14px;font-weight:700;color:var(--ink);margin-top:1px;">RD$${fmt(collected)}</div></div>
         <div style="flex:1;background:${Math.abs(remaining)<1?'#eaf7f0':'#fdf0e8'};border-radius:8px;padding:7px 9px;"><div style="font-weight:600;">${remaining>=0?'Falta entregar':'Falta recibir'}</div><div style="font-size:14px;font-weight:700;color:${netColor};margin-top:1px;">RD$${fmt(Math.abs(remaining))}</div></div>
       </div>
+      ${dgrLineaBanca(b.name,corteDateVal)}
       <div style="display:flex;gap:8px;">
         <div class="amount-input" style="flex:1;"><span class="cur" style="font-size:13px;">RD$</span><input type="number" inputmode="decimal" placeholder="${fmt(remaining)}" step="0.01" id="mv_${b.name.replace(/[^a-zA-Z0-9]/g,'_')}" style="padding:10px 11px 10px 44px;font-size:15px;font-weight:700;"></div>
         <button onclick="collectOne('${b.name.replace(/'/g,"\\'")}')" style="border:none;background:var(--navy);color:#fff;border-radius:10px;padding:0 16px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;">Registrar</button>
@@ -7008,6 +7022,98 @@ function renderCortePending(){
 }
 
 // Record a single bank's collection for the selected date
+/* ===================== v7.5.5 — Desglose al registrar en el Corte Diario =====================
+   Al darle a Registrar en una banca:
+   - Si la banca ENTREGA (balance positivo): se cuenta por denominación lo que se recibe.
+     Se registra lo contado; si es menos que lo esperado, la diferencia queda pendiente en la banca.
+   - Si la banca RECIBE (balance negativo): se elige "Solo el monto" o "Con desglose".
+   El conteo queda guardado en el mismo movimiento (columna movimientos.desglose). */
+function dgrTotal(d){ return Object.keys(d||{}).reduce((s,k)=>s+(Number(k)*(Number(d[k])||0)),0); }
+function dgrTexto(d){
+  return DENOMS_DR.filter(v=>d&&Number(d[v])>0).map(v=>`${fmt(v)}×${d[v]}`).join(' · ');
+}
+/* Abre el formulario. Devuelve {monto, desglose} o null si se cancela. */
+function pedirDesgloseRegistro({branch, esperado, recibe, avisos, jornada}){
+  return new Promise(resolve=>{
+    const bancaTxt=branch.replace('PRIME SPORT','PS');
+    const w=document.createElement('div');
+    w.style.cssText='position:fixed;inset:0;background:rgba(10,18,24,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto;';
+    const filas=DENOMS_DR.map(v=>`<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #f2f5f6;">
+        <span style="width:64px;font-size:13px;font-weight:700;color:${v<=25?'#a37416':'var(--ink)'};">${fmt(v)}</span>
+        <span style="font-size:12px;color:var(--muted);">×</span>
+        <input type="number" inputmode="numeric" min="0" step="1" data-den="${v}" placeholder="0" style="width:74px;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:15px;text-align:center;font-family:inherit;">
+        <span data-sub="${v}" style="flex:1;text-align:right;font-size:12.5px;font-weight:700;color:var(--muted);">0</span></div>`).join('');
+    w.innerHTML=`<form id="dgrForm" style="background:#fff;border-radius:16px;padding:15px;width:min(400px,100%);display:flex;flex-direction:column;gap:9px;box-shadow:var(--shadow-lg);max-height:94vh;overflow:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+        <div><div style="font-size:15px;font-weight:800;">${recibe?`Recibes de ${bancaTxt}`:`Envías a ${bancaTxt}`}</div>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${jornada?`Jornada ${jornada} · `:''}${recibe?'cuenta lo que llega, billete por billete':'la banca recibe dinero de la Oficina'}</div></div>
+        <div style="text-align:right;"><div style="font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;">${recibe?'Debe entregar':'Debe recibir'}</div>
+          <div style="font-size:16px;font-weight:800;color:${recibe?'var(--green)':'var(--red)'};">RD$${fmt(Math.abs(esperado))}</div></div>
+      </div>
+      ${avisos&&avisos.length?`<div style="font-size:11.5px;line-height:1.45;border-radius:10px;padding:8px 10px;background:#fdf1ef;color:#b23b31;border:1px solid #f0c9c4;">${avisos.join('<br>')}</div>`:''}
+      ${recibe?'':`<div style="display:flex;gap:6px;">
+        <button type="button" data-modo="monto" style="flex:1;border:1px solid var(--line);border-radius:10px;padding:9px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;">Solo el monto</button>
+        <button type="button" data-modo="desglose" style="flex:1;border:1px solid var(--line);border-radius:10px;padding:9px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;">Con desglose</button></div>
+        <label id="dgrBloqMonto" style="font-size:11.5px;font-weight:700;color:var(--muted);">Monto que se envía (RD$)
+          <input type="number" id="dgrMonto" inputmode="decimal" min="0" step="0.01" value="${Math.abs(esperado)}" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:16px;font-weight:700;font-family:inherit;"></label>`}
+      <div id="dgrBloqDen" style="display:${recibe?'block':'none'};">${filas}</div>
+      <div id="dgrRes" style="background:#f4f6f7;border-radius:10px;padding:9px 11px;font-size:12.5px;"></div>
+      <div style="display:flex;gap:8px;margin-top:2px;">
+        <button type="button" data-x style="flex:1;border:1px solid var(--line);background:#fff;border-radius:11px;padding:12px;font-weight:700;font-family:inherit;cursor:pointer;">Cancelar</button>
+        <button type="submit" id="dgrOk" class="btn-primary" style="flex:1.5;padding:12px;">Registrar</button></div>
+    </form>`;
+    document.body.appendChild(w);
+    let modo=recibe?'desglose':'monto';
+    const q=s=>w.querySelector(s);
+    const denoms=()=>{ const d={}; w.querySelectorAll('input[data-den]').forEach(i=>{ const n=parseInt(i.value)||0; if(n>0) d[i.dataset.den]=n; }); return d; };
+    const monto=()=>modo==='desglose'?dgrTotal(denoms()):(parseFloat((q('#dgrMonto')||{}).value)||0);
+    const pintar=()=>{
+      w.querySelectorAll('[data-modo]').forEach(b=>{ const on=b.dataset.modo===modo; b.style.background=on?'var(--navy)':'#fff'; b.style.color=on?'#fff':'var(--ink)'; });
+      if(!recibe){ q('#dgrBloqMonto').style.display=modo==='monto'?'block':'none'; q('#dgrBloqDen').style.display=modo==='desglose'?'block':'none'; }
+      w.querySelectorAll('input[data-den]').forEach(i=>{ const v=Number(i.dataset.den), n=parseInt(i.value)||0; const s=w.querySelector(`[data-sub="${v}"]`); s.textContent=fmt(v*n); s.style.color=n?'var(--ink)':'var(--muted)'; });
+      const m=monto(), dif=m-Math.abs(esperado);
+      let linea='';
+      if(m>0&&Math.abs(dif)>=1){
+        linea = recibe
+          ? (dif<0?`<div style="color:var(--red);font-weight:700;margin-top:3px;">Faltan RD$${fmt(-dif)}: quedan pendientes en la banca</div>`
+                  :`<div style="color:#a37416;font-weight:700;margin-top:3px;">Sobran RD$${fmt(dif)}: la banca queda a favor</div>`)
+          : `<div style="color:#a37416;font-weight:700;margin-top:3px;">${dif<0?`Faltan RD$${fmt(-dif)} por enviar`:`Se envían RD$${fmt(dif)} de más`}</div>`;
+      }
+      q('#dgrRes').innerHTML=`<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">${modo==='desglose'?'Total contado':'Monto'}</span><b style="font-size:15px;">RD$${fmt(m)}</b></div>${linea}`;
+      q('#dgrOk').textContent=m>0?`Registrar RD$${fmt(m)}`:'Registrar';
+    };
+    w.querySelectorAll('[data-modo]').forEach(b=>b.onclick=()=>{ modo=b.dataset.modo; pintar(); const f=modo==='desglose'?w.querySelector('input[data-den]'):q('#dgrMonto'); if(f) f.focus(); });
+    w.addEventListener('input',pintar);
+    const cerrar=v=>{ w.remove(); resolve(v); };
+    q('[data-x]').onclick=()=>cerrar(null);
+    q('#dgrForm').onsubmit=ev=>{
+      ev.preventDefault();
+      const m=monto();
+      if(!(m>0)){ toast(modo==='desglose'?'Cuenta el efectivo antes de registrar':'Escribe el monto',false); return; }
+      const d=modo==='desglose'?denoms():null;
+      cerrar({monto:m, desglose:d?{d, total:m, esperado:Math.abs(esperado), sentido:recibe?'recibe':'envia'}:null});
+    };
+    pintar();
+    const f=recibe?w.querySelector('input[data-den]'):q('#dgrMonto'); if(f){ f.focus(); if(f.select) f.select(); }
+  });
+}
+/* Línea con los conteos ya hechos de una banca en la jornada (para la tarjeta del corte). */
+function dgrLineaBanca(branch, jornada){
+  const cs=state.txns.filter(t=>t.type==='collect'&&t.branch===branch&&(t.jornada||t.date)===jornada&&t.desglose&&t.desglose.d);
+  if(!cs.length) return '';
+  return `<div style="font-size:11px;color:var(--muted);margin:-3px 0 10px;line-height:1.5;">${cs.map(t=>`🧾 ${t.moved>=0?'Recibido':'Enviado'} RD$${fmt(Math.abs(t.moved))}: ${dgrTexto(t.desglose.d)}`).join('<br>')}</div>`;
+}
+/* Suma de lo contado en las bancas de una jornada (recibido menos enviado, por denominación). */
+function dgrSumaJornada(jornada){
+  const tot={}; let n=0;
+  state.txns.filter(t=>t.type==='collect'&&(t.jornada||t.date)===jornada&&t.desglose&&t.desglose.d).forEach(t=>{
+    n++; const sg=t.moved>=0?1:-1;
+    Object.keys(t.desglose.d).forEach(k=>{ tot[k]=(tot[k]||0)+sg*(Number(t.desglose.d[k])||0); });
+  });
+  Object.keys(tot).forEach(k=>{ if(tot[k]<=0) delete tot[k]; });
+  return {d:tot, n};
+}
+
 function collectOne(branch){ return conBloqueo(null,()=>_collectOne(branch)); }
 async function _collectOne(branch){
   if(isDayClosed(corteDateVal)){ toast('El corte de este día está cerrado.',false); return; }
@@ -7026,10 +7132,16 @@ async function _collectOne(branch){
   const dias=diasDesdeHoy(corteDateVal);
   const avisoFecha = Math.abs(dias)>7 ? `\n\n⛔ ATENCIÓN: esa jornada está a ${Math.abs(dias)} días de hoy. Verifica el mes antes de continuar.` : '';
   const yaHay=recoleccionParecida(branch,corteDateVal,moved);
-  const avisoDup = yaHay ? `\n\n⚠️ YA HAY una recolección de ${bancaTxt} por RD$${fmt(moved)} en esa misma jornada. Si aceptas quedarán dos.` : '';
-  if(!confirm(`¿Confirmas registrar de ${bancaTxt}?\n\nMonto: RD$${fmt(moved)}\nJornada: ${jornadaTxt}${avisoFecha}${avisoDup}\n\nVerifica que el monto sea correcto antes de aceptar.`)) return;
-  if(!await recordCollect(branch,corteDateVal,cuadre,moved)) return;
-  toast('Movimiento registrado',true);
+  // v7.5.5: si la banca entrega, se cuenta lo recibido por denominación;
+  // si recibe, se elige solo el monto o con desglose. El formulario sirve de confirmación.
+  const avisos=[];
+  if(avisoFecha) avisos.push(`⛔ Esa jornada está a ${Math.abs(dias)} días de hoy. Verifica el mes antes de continuar.`);
+  if(yaHay) avisos.push(`⚠️ Ya hay una recolección de ${bancaTxt} por RD$${fmt(moved)} en esa misma jornada. Si registras quedarán dos.`);
+  const r=await pedirDesgloseRegistro({branch, esperado:moved, recibe:moved>0, avisos, jornada:jornadaTxt});
+  if(!r) return;
+  moved = moved>0 ? r.monto : -r.monto;
+  if(!await recordCollect(branch,corteDateVal,cuadre,moved,r.desglose)) return;
+  toast(r.desglose?`Registrado con desglose: RD$${fmt(Math.abs(moved))}`:'Movimiento registrado',true);
   renderCorte();
 }
 
@@ -7042,7 +7154,7 @@ async function _collectAll(){
   // ¿ya se recolectó esta jornada?
   const yaRec=state.txns.filter(t=>t.type==='collect'&&(t.jornada||t.date)===corteDateVal).length;
   const avisoYa = yaRec ? `\n\n⚠️ Esta jornada YA tiene ${yaRec} recolección(es) registrada(s). Si continúas se sumarán otras.` : '';
-  if(!confirm(`¿Recolectar el neto completo de todas las bancas (cuadre de hoy + pendientes anteriores)? El dinero se moverá desde/hacia la Oficina.${avisoAll}${avisoYa}`)) return;
+  if(!confirm(`¿Recolectar el neto completo de todas las bancas (cuadre de hoy + pendientes anteriores)? El dinero se moverá desde/hacia la Oficina.\n\nOjo: así se registra SIN desglose. Para contar billete por billete usa Registrar en cada banca.${avisoAll}${avisoYa}`)) return;
   const banks=sortBranchesNum(state.branches.filter(b=>!b.isOffice&&b.activa!==false&&enGrupo(b.name)));
   let count=0, fallos=0;
   for(const b of banks){
@@ -7062,10 +7174,10 @@ async function _collectAll(){
 // Creates the collect record. The collect (money received) counts on its REAL reception
 // date (today), because that's when the cash physically entered the office.
 // The `jornada` field stores which day's operations were being settled (the corte date).
-async function recordCollect(branch,date,cuadre,moved){
+async function recordCollect(branch,date,cuadre,moved,desglose){
   const office=officeName();
   // date param = corteDateVal (jornada being settled). Registration date = today (when money entered).
-  const tx={ id:uid(), type:'collect', branch, office, date:todayISO(), jornada:date, cuadre, moved, note:'' };
+  const tx={ id:uid(), type:'collect', branch, office, date:todayISO(), jornada:date, cuadre, moved, note:'', desglose:desglose||null };
   return await guardarTxn(tx);
 }
 
@@ -8704,7 +8816,9 @@ function renderDesglose(){
   dgFechaCur=document.getElementById('dgFecha').value;
   // Load existing desglose for this date, if any
   const existing=state.desgloses.find(d=>d.fecha===dgFechaCur && (d.modo||'corte')===dgModo);
-  const denoms=existing?existing.denoms:{};
+  // v7.5.5: en el corte, si no hay conteo guardado, se llena con lo contado al registrar cada banca
+  const deBancas=(!existing&&dgModo==='corte')?dgrSumaJornada(dgFechaCur):{d:{},n:0};
+  const denoms=existing?existing.denoms:deBancas.d;
   // Render denomination inputs
   const rows=DENOMS_DR.map(den=>{
     const cant=denoms[den]||'';
@@ -8724,6 +8838,10 @@ function renderDesglose(){
   if(existing){
     resDiv.innerHTML=`<div style="background:#eef6fa;border:1px solid #cfe5ef;border-radius:11px;padding:11px 13px;margin-bottom:14px;font-size:12px;color:var(--cerulean);">
       ℹ️ Ya hay un desglose guardado para esta fecha. Puedes editarlo y volver a guardar.
+    </div>`;
+  } else if(deBancas.n){
+    resDiv.innerHTML=`<div style="background:#eef6fa;border:1px solid #cfe5ef;border-radius:11px;padding:11px 13px;margin-bottom:14px;font-size:12px;color:var(--cerulean);line-height:1.45;">
+      🧾 Lleno con lo contado al registrar ${deBancas.n} banca(s) (lo recibido menos lo enviado con desglose). Revisa contra el efectivo y guarda.
     </div>`;
   } else { resDiv.innerHTML=''; }
   calcDesglose();
