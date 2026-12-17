@@ -1612,7 +1612,7 @@ window.__PSICON="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAIAAADTE
     <b>Incentivos</b>: el botón azul de la pantalla de empleados. Se pagan del 25 al 28 de cada mes. Eliges el mes, escribes el incentivo de cada empleado (Enter salta al siguiente) y guardas. Debajo de cada nombre ves lo que cobró el mes pasado, y el botón <b>Copiar los montos del mes anterior</b> llena los vacíos con esos montos para que solo ajustes lo que cambió.<br><br>
     Con todo guardado, <b>Archivo del banco</b> genera el TXT en el mismo formato de la nómina, con descripción <code>INCENTIVO P1</code>, <code>INCENTIVO OFICINA</code>, etc. Te avisa quién queda fuera por no tener cuenta y, al final, te pregunta si los marcas como pagados: así no se vuelven a incluir si generas el archivo otra vez, y quedan bloqueados para que nadie los cambie después de pagados.<br><br>
     Del 23 al 28 el inicio te recuerda los incentivos: si todavía no los cargaste, o cuántos quedan sin pagar.<br><br>
-    <b>Doble sueldo</b>: el botón dorado de la pantalla de empleados. Calcula la regalía del año con tu fórmula — <b>salario mensual ÷ 12 × meses trabajados</b> —, donde el salario mensual es la quincena más el bono de limpieza, por dos. Los meses salen solos de la fecha de ingreso y, si la persona se fue, de la de salida; contando completo el mes en que entró. Si algún caso no cuadra, corriges los meses a mano en la casilla y el monto se recalcula. Quien no trabajó nada ese año no aparece. Puedes ir marcando a quién ya le pagaste y bajarlo a CSV o mandarlo por WhatsApp.<br><br>
+    <b>Doble sueldo</b>: el botón dorado de la pantalla de empleados. Calcula la regalía del año con tu fórmula — <b>salario mensual ÷ 12 × meses trabajados</b> —, donde el salario mensual es la quincena más el bono de limpieza, por dos. Los meses salen solos de la fecha de ingreso y, si la persona se fue, de la de salida; contando completo el mes en que entró. Si algún caso no cuadra, corriges los meses a mano en la casilla y el monto se recalcula. <b>NUEVO v7.5.6:</b> debajo de cada empleado hay una casilla <b>Ajuste ±</b>: escribe un número positivo para <b>sumar</b> (ej. 2000) o negativo para <b>restar</b> (ej. −1500), y si quieres el motivo. El monto final es el cálculo más el ajuste (nunca baja de 0), se ve el desglose «Cálculo + ajuste», y el archivo del banco y el WhatsApp usan el monto final. Para cambiar el ajuste de alguien ya pagado, primero deshaz el pago. Quien no trabajó nada ese año no aparece. Puedes ir marcando a quién ya le pagaste y bajarlo a CSV o mandarlo por WhatsApp.<br><br>
     <b>Equipos y Mantenimiento</b><br>
     Registras cada servicio con fecha, banca, equipo, tipo de servicio (mantenimiento, reparación, cambio o instalación), quién lo hizo, qué se hizo, el costo y, si aplica, la fecha del próximo servicio. Los vencidos salen en rojo.<br><br>
     Se filtra por banca y por tipo de equipo, y arriba te dice cuántos servicios hay, cuánto se ha gastado y <b>qué banca ha dado más problemas en los últimos 90 días</b>.<br><br>
@@ -2359,7 +2359,7 @@ window.__PSICON="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAIAAADTE
       <div class="si-act" style="color:var(--amber);" onclick="doLogout()">Salir</div>
     </div>
   </div>
-  <div style="text-align:center;color:var(--muted);font-size:11px;padding:8px 0 20px;"><span class="js-consorcio">—</span> · AdmBca v7.5.5 nube · Santo Domingo, RD</div>
+  <div style="text-align:center;color:var(--muted);font-size:11px;padding:8px 0 20px;"><span class="js-consorcio">—</span> · AdmBca v7.5.6 nube · Santo Domingo, RD</div>
 </section>
 
 <!-- NAV -->
@@ -2422,8 +2422,8 @@ window.__supabase = createClient(
 window.dispatchEvent(new Event('supabase-ready'));
 </script>
 <script>
-/* ===================== AdmBca v7.5.5 ===================== */
-const APP_VERSION='7.5.5';
+/* ===================== AdmBca v7.5.6 ===================== */
+const APP_VERSION='7.5.6';
 function idConsorcio(){ try{ return (state&&state.consorcio&&state.consorcio.id)||null; }catch(e){ return null; } }
 function nomConsorcio(){ try{ return (state&&state.consorcio&&state.consorcio.nombre)||'AdmBca'; }catch(e){ return 'AdmBca'; } }
 const MONTHS=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
@@ -2750,7 +2750,7 @@ async function loadResto(){
     state._vacReady=!vc.error;
     const rg=await fetchAllSafe('regalia');
     state.regalias=rg.error?[]:rg.data.map(x=>({_id:x.id,anio:x.anio,empId:x.empleado_id,mensual:Number(x.salario_mensual)||0,
-      meses:Number(x.meses)||0,monto:Number(x.monto)||0,pagado:x.pagado===true,fechaPago:x.fecha_pago||'',nota:x.nota||''}));
+      meses:Number(x.meses)||0,monto:Number(x.monto)||0,pagado:x.pagado===true,fechaPago:x.fecha_pago||'',nota:x.nota||'',ajuste:Number(x.ajuste)||0}));
     if(!em.error){
       state.empleados=em.data.map(x=>({_id:x.id,nombre:x.nombre,cedula:x.cedula||'',telefono:x.telefono||'',
         sucursal:x.sucursal||'',puesto:x.puesto||'',ingreso:x.fecha_ingreso||'',salida:x.fecha_salida||'',
@@ -4163,12 +4163,15 @@ function regMesesTrabajados(e, anio){
   }
   return Math.max(0, hasta-desde+1);
 }
+function regBase(mensual, meses){ return Math.round(mensual/12*meses*100)/100; }
+// v7.5.6: monto final = cálculo + ajuste manual (+ suma, − resta); nunca baja de 0
+function regMontoFinal(base, ajuste){ return Math.max(0, Math.round((base+(Number(ajuste)||0))*100)/100); }
 function regFila(e, anio){
   const g=state.regalias.find(x=>x.anio===anio&&x.empId===e._id);
   if(g) return g;
   const mensual=regMensual(e), meses=regMesesTrabajados(e,anio);
   return {_nueva:true, anio, empId:e._id, mensual, meses,
-          monto:Math.round(mensual/12*meses*100)/100, pagado:false, fechaPago:'', nota:''};
+          monto:regBase(mensual,meses), pagado:false, fechaPago:'', nota:'', ajuste:0};
 }
 
 function openRegalia(){
@@ -4189,6 +4192,7 @@ function renderRegalia(){
   const total=filas.reduce((s,f)=>s+f.g.monto,0);
   const pagado=filas.filter(f=>f.g.pagado).reduce((s,f)=>s+f.g.monto,0);
   const completos=filas.filter(f=>f.g.meses>=12).length;
+  const totAj=filas.reduce((s,f)=>s+(f.g.ajuste||0),0);
 
   document.getElementById('regHero').innerHTML=`
     <div style="background:linear-gradient(135deg,#3a3015,#a37416);border-radius:15px;padding:16px;margin-bottom:12px;color:#fff;">
@@ -4199,7 +4203,7 @@ function renderRegalia(){
         <div style="background:rgba(255,255,255,.14);border-radius:8px;padding:9px 10px;"><div style="color:rgba(255,255,255,.75);font-weight:600;">Año completo</div><div style="font-size:14px;font-weight:800;">${completos}</div></div>
         <div style="background:rgba(255,255,255,.14);border-radius:8px;padding:9px 10px;"><div style="color:rgba(255,255,255,.75);font-weight:600;">Ya pagado</div><div style="font-size:14px;font-weight:800;">RD$${fmt(pagado)}</div></div>
       </div>
-      <div style="font-size:10.5px;color:rgba(255,255,255,.6);margin-top:9px;">Salario mensual ÷ 12 × meses trabajados</div>
+      <div style="font-size:10.5px;color:rgba(255,255,255,.6);margin-top:9px;">Salario mensual ÷ 12 × meses trabajados${totAj?` · ajustes manuales ${totAj>0?'+':'−'}RD$${fmt(Math.abs(totAj))}`:''}</div>
     </div>`;
 
   let suc='';
@@ -4211,12 +4215,19 @@ function renderRegalia(){
         <div style="flex:1;min-width:0;">
           <div style="font-size:13px;font-weight:700;">${e.nombre}</div>
           <div style="font-size:10.5px;color:var(--muted);margin-top:2px;">Mensual RD$${fmt(g.mensual)} · ${g.meses} mes(es)${g.pagado?' · pagado':''}</div>
+          ${g.ajuste?`<div style="font-size:10.5px;font-weight:700;margin-top:2px;color:${g.ajuste>0?'#1f9d6b':'#c0392b'};">Cálculo RD$${fmt(regBase(g.mensual,g.meses))} ${g.ajuste>0?'+':'−'} RD$${fmt(Math.abs(g.ajuste))} de ajuste</div>`:''}
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           <input type="number" inputmode="decimal" value="${g.meses}" min="0" max="12" step="0.5" onchange="cambiarMesesRegalia('${e._id}',this.value)"
             style="width:54px;padding:7px;border:1px solid var(--line);border-radius:8px;font-size:13px;text-align:center;font-family:inherit;">
           <div style="font-size:14px;font-weight:800;min-width:78px;text-align:right;">RD$${fmt(g.monto)}</div>
         </div>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:8px;align-items:center;">
+        <input type="number" inputmode="decimal" step="0.01" value="${g.ajuste||''}" placeholder="Ajuste ±" ${g.pagado?'disabled':''} onchange="cambiarAjusteRegalia('${e._id}',this.value)"
+          style="width:96px;padding:7px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;text-align:center;font-family:inherit;">
+        <input type="text" maxlength="80" value="${(g.nota||'').replace(/"/g,'&quot;').replace(/</g,'‹').replace(/>/g,'›')}" placeholder="Motivo del ajuste (opcional)" ${g.pagado?'disabled':''} onchange="cambiarNotaRegalia('${e._id}',this.value)"
+          style="flex:1;min-width:0;padding:7px;border:1px solid var(--line);border-radius:8px;font-size:12px;font-family:inherit;">
       </div>
       <button onclick="marcarRegaliaPagada('${e._id}')" style="width:100%;margin-top:8px;border:1px solid ${g.pagado?'var(--line)':'#1f9d6b'};background:${g.pagado?'#f4f6f7':'#eaf7f1'};color:${g.pagado?'var(--muted)':'#1f9d6b'};border-radius:9px;padding:8px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;">${g.pagado?`Pagado el ${fmtDate(g.fechaPago)} · deshacer`:'Marcar como pagada'}</button>
     </div>`;}).join('') : '<div class="empty-hint" style="padding:30px;">Nadie trabajó en ese año según las fechas de ingreso registradas.</div>';
@@ -4226,8 +4237,10 @@ async function guardarRegalia(e, cambios){
   const g=regFila(e, regAnioCur);
   const meses = cambios.meses!==undefined ? cambios.meses : g.meses;
   const mensual = regMensual(e);
-  const monto = Math.round(mensual/12*meses*100)/100;
-  const fila={anio:regAnioCur, empleado_id:e._id, salario_mensual:mensual, meses, monto,
+  const ajuste = cambios.ajuste!==undefined ? cambios.ajuste : (g.ajuste||0);
+  const nota = cambios.nota!==undefined ? cambios.nota : (g.nota||'');
+  const monto = regMontoFinal(regBase(mensual,meses), ajuste);
+  const fila={anio:regAnioCur, empleado_id:e._id, salario_mensual:mensual, meses, monto, ajuste, nota:nota||null,
     pagado: cambios.pagado!==undefined ? cambios.pagado : g.pagado,
     fecha_pago: cambios.fechaPago!==undefined ? (cambios.fechaPago||null) : (g.fechaPago||null),
     creado_por: currentUser||null};
@@ -4236,7 +4249,7 @@ async function guardarRegalia(e, cambios){
     const {data,error}=await sb.from('regalia').upsert(fila,{onConflict:'consorcio_id,anio,empleado_id'}).select();
     if(error)throw error;
     const obj={_id:data[0].id,anio:regAnioCur,empId:e._id,mensual,meses,monto,
-      pagado:fila.pagado,fechaPago:fila.fecha_pago||'',nota:''};
+      pagado:fila.pagado,fechaPago:fila.fecha_pago||'',nota:nota||'',ajuste};
     const i=state.regalias.findIndex(x=>x.anio===regAnioCur&&x.empId===e._id);
     if(i>=0) state.regalias[i]=obj; else state.regalias.push(obj);
     setSyncState('ok'); renderRegalia();
@@ -4247,6 +4260,20 @@ function cambiarMesesRegalia(empId, v){
   const e=empPorId(empId); if(!e) return;
   let m=parseFloat(v); if(isNaN(m)||m<0) m=0; if(m>12) m=12;
   guardarRegalia(e,{meses:m});
+}
+function cambiarAjusteRegalia(empId, v){
+  if(!puedeEditar('empleados')){ toast('No tienes permiso para editar.',false); renderRegalia(); return; }
+  const e=empPorId(empId); if(!e) return;
+  if(regFila(e,regAnioCur).pagado){ toast('Ya está pagada. Deshaz el pago para cambiar el ajuste.',false); renderRegalia(); return; }
+  let a=parseFloat(String(v).replace(/,/g,'')); if(isNaN(a)) a=0;
+  a=Math.round(a*100)/100;
+  if(Math.abs(a)>10000000){ toast('Ese ajuste es demasiado grande.',false); renderRegalia(); return; }
+  guardarRegalia(e,{ajuste:a});
+}
+function cambiarNotaRegalia(empId, v){
+  if(!puedeEditar('empleados')){ toast('No tienes permiso para editar.',false); renderRegalia(); return; }
+  const e=empPorId(empId); if(!e) return;
+  guardarRegalia(e,{nota:String(v||'').replace(/</g,'‹').replace(/>/g,'›').trim().slice(0,80)});
 }
 function marcarRegaliaPagada(empId){
   if(!puedeEditar('empleados')){ toast('No tienes permiso para editar.',false); return; }
@@ -4279,7 +4306,7 @@ function enviarRegaliaWhatsApp(){
   let suc='';
   filas.forEach(({e,g})=>{
     if(e.sucursal!==suc){ suc=e.sucursal; t+=`\n_${suc.replace('PRIME SPORT','PS')}_\n`; }
-    t+=`${e.nombre}: RD$${fmt(g.monto)}${g.meses<12?` (${g.meses} meses)`:''}\n`;
+    t+=`${e.nombre}: RD$${fmt(g.monto)}${g.meses<12?` (${g.meses} meses)`:''}${g.ajuste?` (ajuste ${g.ajuste>0?'+':'−'}${fmt(Math.abs(g.ajuste))}${g.nota?': '+g.nota:''})`:''}\n`;
   });
   t+=`\n*TOTAL: RD$${fmt(filas.reduce((s,f)=>s+f.g.monto,0))}*`;
   window.open('https://wa.me/'+corteWaNumber()+'?text='+encodeURIComponent(t),'_blank');
